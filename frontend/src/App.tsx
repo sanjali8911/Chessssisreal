@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Chess } from 'chess.js'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import {
   AlertCircle,
+  BarChart3,
   BookOpen,
   Compass,
   FolderOpen,
   GraduationCap,
   ListTree,
   Moon,
+  Puzzle,
   Settings,
   Sparkles,
   Sun,
   Swords,
+  Trophy,
   X,
 } from 'lucide-react'
 import {
@@ -20,12 +24,20 @@ import {
   analyzeGameStream,
   analyzePosition,
   explainMove,
+  fetchDailyPuzzle,
   fetchHealth,
+  fetchProgress,
+  fetchPuzzlesStatus,
+  fetchRandomPuzzle,
   parsePgnTree,
+  recordGameProgress,
+  saveProgress,
+  syncLichessPuzzles,
 } from './api/client'
 import { AccuracySummary } from './components/AccuracySummary'
 import { ChessBoardPanel } from './components/ChessBoardPanel'
 import { CoachBox } from './components/CoachBox'
+import { EndgameLabPanel } from './components/EndgameLabPanel'
 import { EvalBar } from './components/EvalBar'
 import { EvalGraph } from './components/EvalGraph'
 import { ImportModal } from './components/ImportModal'
@@ -33,19 +45,27 @@ import { MoveTree } from './components/MoveTree'
 import { OpeningDrillPanel } from './components/OpeningDrillPanel'
 import { OpeningExplorerPanel } from './components/OpeningExplorerPanel'
 import { OpeningsSidebar, type SidebarOpeningItem } from './components/OpeningsSidebar'
+import { PuzzlesPanel, type RatingBracket } from './components/PuzzlesPanel'
 import { SettingsModal } from './components/SettingsModal'
+import { StatsModal } from './components/StatsModal'
+import { ENDGAME_LESSONS, type EndgameLesson } from './data/endgames'
 import { PRESET_OPENINGS } from './data/openings'
 import type {
   AnalyzeGameResponse,
   AnalyzeProgress,
   AppSettings,
+  BlunderPuzzle,
   BoardTheme,
   ExplainResponse,
+  GameHistoryEntry,
   HealthResponse,
   MoveNode,
   ParsePgnTreeResponse,
   PieceTheme,
+  ProgressData,
+  PuzzleStatusResponse,
   SavedRepertoire,
+  TacticPuzzle,
   ThemeMode,
 } from './types/chess'
 import { getActiveBranchPath, parseUciSquares } from './utils/chessHelpers'
@@ -70,6 +90,13 @@ const SAMPLE_OPERA_PGN = `[Event "Paris Opera"]
 
 const VALID_BOARDS: BoardTheme[] = ['wood3', 'wood', 'wood2', 'wood4', 'walnut', 'custom']
 const VALID_PIECES: PieceTheme[] = ['staunty', 'wood-staunton', 'maestro', 'cburnett', 'merida', 'custom']
+
+const EMPTY_PROGRESS: ProgressData = {
+  blunderPuzzles: [],
+  solvedTacticIds: [],
+  gameHistory: [],
+  endgameProgress: {},
+}
 
 function createInitialGame(): AnalyzeGameResponse {
   return {
@@ -243,13 +270,117 @@ function computeGameSummaryAndOpening(
   }
 }
 
+function extractPhaseAndBlunders(res: AnalyzeGameResponse): {
+  gameEntry: GameHistoryEntry | null
+  blunders: BlunderPuzzle[]
+} {
+  const openingAccs: number[] = []
+  const middleAccs: number[] = []
+  const endgameAccs: number[] = []
+  const allAccs: number[] = []
+  const blunders: BlunderPuzzle[] = []
+
+  let curr: MoveNode | undefined = res.nodes[res.root_id]
+  while (curr) {
+    if (curr.id !== res.root_id && curr.is_mainline) {
+      if (typeof curr.accuracy === 'number') {
+        allAccs.push(curr.accuracy)
+        if (curr.move_number <= 10) openingAccs.push(curr.accuracy)
+        else if (curr.move_number <= 30) middleAccs.push(curr.accuracy)
+        else endgameAccs.push(curr.accuracy)
+      }
+
+      if (
+        curr.parent_id &&
+        curr.uci &&
+        curr.san &&
+        curr.best_move_uci &&
+        curr.best_move_san &&
+        curr.mover_color &&
+        (curr.classification === 'Blunder' ||
+          curr.classification === 'Miss' ||
+          curr.classification === 'Mistake')
+      ) {
+        const parentNode = res.nodes[curr.parent_id]
+        if (parentNode) {
+          blunders.push({
+            id: `bp_${Date.now()}_${curr.id}`,
+            fen: parentNode.fen,
+            moverColor: curr.mover_color,
+            moveNumber: curr.move_number,
+            badMoveUci: curr.uci,
+            badMoveSan: curr.san,
+            bestMoveUci: curr.best_move_uci,
+            bestMoveSan: curr.best_move_san,
+            evalSwing: curr.win_loss,
+            classification: curr.classification,
+            openingName: res.opening?.name || curr.opening_name || null,
+            solvedCount: 0,
+            createdAt: Date.now(),
+          })
+        }
+      }
+    }
+    const nextId: string | undefined = curr.children[0]
+    curr = nextId ? res.nodes[nextId] : undefined
+  }
+
+  if (allAccs.length === 0) {
+    return { gameEntry: null, blunders }
+  }
+
+  const avg = (arr: number[]) =>
+    arr.length > 0 ? Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1)) : null
+
+  const gameEntry: GameHistoryEntry = {
+    id: `g_${Date.now()}`,
+    date: new Date().toISOString().slice(0, 10),
+    opening: res.opening?.name || 'Unclassified Opening',
+    eco: res.opening?.eco || null,
+    color: 'both',
+    overallAccuracy: avg(allAccs) ?? 100,
+    openingAccuracy: avg(openingAccs),
+    middlegameAccuracy: avg(middleAccs),
+    endgameAccuracy: avg(endgameAccs),
+  }
+
+  return { gameEntry, blunders }
+}
+
+function applyUciMove(fen: string, uci: string): { fen: string; san: string; from: Key; to: Key } | null {
+  try {
+    const chess = new Chess(fen)
+    const from = uci.slice(0, 2)
+    const to = uci.slice(2, 4)
+    const promotion = uci.length > 4 ? uci[4] : undefined
+    const mv = chess.move({ from, to, promotion })
+    if (!mv) return null
+    return {
+      fen: chess.fen(),
+      san: mv.san,
+      from: mv.from as Key,
+      to: mv.to as Key,
+    }
+  } catch {
+    return null
+  }
+}
+
+function bracketToRange(b: RatingBracket): { min?: number; max?: number } {
+  if (b === '900-1200') return { min: 900, max: 1200 }
+  if (b === '1200-1500') return { min: 1200, max: 1500 }
+  if (b === '1500-1900') return { min: 1500, max: 1900 }
+  return {}
+}
+
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(loadSettings)
   const [themeMode, setThemeMode] = useState<ThemeMode>(loadThemeMode)
   const [explainCache, setExplainCache] = useState<Record<string, ExplainResponse>>(loadExplainCache)
   const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [progress, setProgress] = useState<ProgressData>(EMPTY_PROGRESS)
 
-  const [appMode, setAppMode] = useState<'review' | 'drill'>('review')
+  const [appMode, setAppMode] = useState<'review' | 'drill' | 'puzzles' | 'endgame'>('review')
   const [sidebarTab, setSidebarTab] = useState<'moves' | 'explorer'>('moves')
 
   const [game, setGame] = useState<AnalyzeGameResponse>(createInitialGame)
@@ -258,6 +389,7 @@ export function App() {
 
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isStatsOpen, setIsStatsOpen] = useState(false)
   const [isAnalyzingGame, setIsAnalyzingGame] = useState(false)
   const [analyzeProgress, setAnalyzeProgress] = useState<AnalyzeProgress | null>(null)
   const analyzeAbortRef = useRef<AbortController | null>(null)
@@ -270,6 +402,16 @@ export function App() {
   const [explainStepIndex, setExplainStepIndex] = useState(0)
   const [isExplaining, setIsExplaining] = useState(false)
   const [explainError, setExplainError] = useState<string | null>(null)
+
+  // Active Review Mode state
+  const [activeReviewEnabled, setActiveReviewEnabled] = useState(false)
+  const [activeReviewSolvedIds, setActiveReviewSolvedIds] = useState<Record<string, boolean>>({})
+  const [activeReviewFeedback, setActiveReviewFeedback] = useState<{
+    kind: 'info' | 'success' | 'retry'
+    text: string
+  } | null>(null)
+  const [activeReviewHintShapes, setActiveReviewHintShapes] = useState<DrawShape[]>([])
+  const [reviewResetKey, setReviewResetKey] = useState(0)
 
   // Opening Drill state
   const [customRepertoires, setCustomRepertoires] = useState<SavedRepertoire[]>(loadCustomRepertoires)
@@ -300,15 +442,52 @@ export function App() {
   const drillReplyTimerRef = useRef<number | null>(null)
   const drillBranchCursorRef = useRef(0)
 
+  // Puzzles Tab state (My Blunders + Tactics Trainer)
+  const [puzzlesSubTab, setPuzzlesSubTab] = useState<'blunders' | 'tactics'>('tactics')
+  const [puzzleStatus, setPuzzleStatus] = useState<PuzzleStatusResponse | null>(null)
+  const [isSyncingPuzzles, setIsSyncingPuzzles] = useState(false)
+  const [syncError, setSyncError] = useState<string | null>(null)
+
+  const [activeBlunderId, setActiveBlunderId] = useState<string | null>(null)
+  const [blunderStatus, setBlunderStatus] = useState<'idle' | 'playing' | 'wrong' | 'solved'>('idle')
+  const [blunderFeedback, setBlunderFeedback] = useState(
+    'Select a saved mistake/blunder below and find the best move.'
+  )
+  const [blunderShapes, setBlunderShapes] = useState<DrawShape[]>([])
+  const [blunderResetKey, setBlunderResetKey] = useState(0)
+
+  const [ratingBracket, setRatingBracket] = useState<RatingBracket>('all')
+  const [themeFilter, setThemeFilter] = useState<string>('all')
+  const [activeTactic, setActiveTactic] = useState<TacticPuzzle | null>(null)
+  const [tacticFen, setTacticFen] = useState<string>(INITIAL_FEN)
+  const [tacticLastMove, setTacticLastMove] = useState<[Key, Key] | undefined>(undefined)
+  const [tacticOrientation, setTacticOrientation] = useState<'white' | 'black'>('white')
+  const [tacticStepIdx, setTacticStepIdx] = useState(1)
+  const [tacticStatus, setTacticStatus] = useState<'idle' | 'playing' | 'wrong' | 'solved'>('idle')
+  const [tacticFeedback, setTacticFeedback] = useState('Click Next Puzzle to start solving tactics.')
+  const [tacticShapes, setTacticShapes] = useState<DrawShape[]>([])
+  const [tacticResetKey, setTacticResetKey] = useState(0)
+  const [isLoadingTactic, setIsLoadingTactic] = useState(false)
+  const [tacticError, setTacticError] = useState<string | null>(null)
+  const tacticTimerRef = useRef<number | null>(null)
+
+  // Endgame Lab state
+  const [activeEndgameId, setActiveEndgameId] = useState<string>(ENDGAME_LESSONS[0].id)
+  const [endgameFen, setEndgameFen] = useState<string>(ENDGAME_LESSONS[0].fen)
+  const [endgameLastMove, setEndgameLastMove] = useState<[Key, Key] | undefined>(undefined)
+  const [endgameStatus, setEndgameStatus] = useState<'playing' | 'won' | 'drawn' | 'lost'>('playing')
+  const [endgameFeedback, setEndgameFeedback] = useState(
+    `Your turn as ${ENDGAME_LESSONS[0].playerColor} — achieve a ${ENDGAME_LESSONS[0].goal}.`
+  )
+  const [endgameMoveCount, setEndgameMoveCount] = useState(0)
+  const [isEndgameThinking, setIsEndgameThinking] = useState(false)
+  const [endgameResetKey, setEndgameResetKey] = useState(0)
+
   const selectedOpeningMeta = useMemo(() => {
     const customMatch = customRepertoires.find((r) => r.id === activeOpeningId)
     if (customMatch) return customMatch
     return PRESET_OPENINGS.find((p) => p.id === activeOpeningId) || PRESET_OPENINGS[0]
   }, [activeOpeningId, customRepertoires])
-
-  const editorRepertoires = useMemo<SavedRepertoire[]>(() => {
-    return customRepertoires
-  }, [customRepertoires])
 
   useEffect(() => {
     const root = document.documentElement
@@ -321,7 +500,7 @@ export function App() {
   }, [themeMode])
 
   useEffect(() => {
-    const refreshHealth = () => {
+    const refreshBackendState = () => {
       fetchHealth()
         .then((h) => {
           setHealth(h)
@@ -330,17 +509,22 @@ export function App() {
           )
         })
         .catch(() => setHealth(null))
+      fetchProgress()
+        .then((p) => setProgress(p))
+        .catch(() => {})
+      fetchPuzzlesStatus()
+        .then((st) => setPuzzleStatus(st))
+        .catch(() => {})
     }
-    refreshHealth()
-    window.addEventListener('focus', refreshHealth)
-    return () => window.removeEventListener('focus', refreshHealth)
+    refreshBackendState()
+    window.addEventListener('focus', refreshBackendState)
+    return () => window.removeEventListener('focus', refreshBackendState)
   }, [])
 
   useEffect(() => {
     return () => {
-      if (drillReplyTimerRef.current) {
-        window.clearTimeout(drillReplyTimerRef.current)
-      }
+      if (drillReplyTimerRef.current) window.clearTimeout(drillReplyTimerRef.current)
+      if (tacticTimerRef.current) window.clearTimeout(tacticTimerRef.current)
     }
   }, [])
 
@@ -355,6 +539,22 @@ export function App() {
     localStorage.removeItem(LEGACY_EXPLAIN_CACHE_STORAGE_KEY)
   }, [])
 
+  const persistProgress = useCallback(async (updater: (prev: ProgressData) => ProgressData) => {
+    let nextSnapshot: ProgressData | null = null
+    setProgress((prev) => {
+      nextSnapshot = updater(prev)
+      return nextSnapshot
+    })
+    if (nextSnapshot) {
+      try {
+        const saved = await saveProgress(nextSnapshot)
+        setProgress(saved)
+      } catch {
+        // ignore transient save error
+      }
+    }
+  }, [])
+
   const activeNode: MoveNode = game.nodes[activeNodeId] || game.nodes[game.root_id]
   const isRoot = activeNode.id === game.root_id
 
@@ -363,11 +563,24 @@ export function App() {
     [game.nodes, game.root_id, activeNode.id]
   )
 
+  const activeReviewChallenge = useMemo(() => {
+    if (appMode !== 'review' || !activeReviewEnabled || isRoot || Boolean(explainData)) {
+      return false
+    }
+    const cls = activeNode.classification
+    if (cls !== 'Mistake' && cls !== 'Miss' && cls !== 'Blunder') {
+      return false
+    }
+    return !activeReviewSolvedIds[activeNode.id]
+  }, [activeNode.classification, activeNode.id, activeReviewEnabled, activeReviewSolvedIds, appMode, explainData, isRoot])
+
   const selectNode = useCallback((nodeId: string) => {
     setActiveNodeId(nodeId)
     setExplainData(null)
     setExplainStepIndex(0)
     setExplainError(null)
+    setActiveReviewFeedback(null)
+    setActiveReviewHintShapes([])
   }, [])
 
   const runStreamedAnalysis = useCallback(
@@ -394,7 +607,18 @@ export function App() {
         setExplainData(null)
         setExplainStepIndex(0)
         setExplainError(null)
+        setActiveReviewSolvedIds({})
+        setActiveReviewFeedback(null)
+        setActiveReviewHintShapes([])
         setIsImportOpen(false)
+
+        // Persist game history + extracted blunder puzzles to backend/data/progress.json
+        const { gameEntry, blunders } = extractPhaseAndBlunders(res)
+        if (gameEntry || blunders.length > 0) {
+          recordGameProgress({ game: gameEntry, blunders })
+            .then((updated) => setProgress(updated))
+            .catch(() => {})
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           return
@@ -491,12 +715,90 @@ export function App() {
     [game.nodes, selectNode, settings.engineDepth]
   )
 
+  const handleActiveReviewMove = useCallback(
+    async (uci: string) => {
+      if (!activeNode.parent_id) return
+      const parentNode = game.nodes[activeNode.parent_id]
+      if (!parentNode) return
+
+      if (uci === activeNode.uci) {
+        setActiveReviewFeedback({
+          kind: 'retry',
+          text: `That's the ${activeNode.classification} played in the game — try finding a stronger move!`,
+        })
+        setReviewResetKey((k) => k + 1)
+        return
+      }
+
+      if (uci === activeNode.best_move_uci) {
+        setActiveReviewSolvedIds((prev) => ({ ...prev, [activeNode.id]: true }))
+        setActiveReviewHintShapes([])
+        setActiveReviewFeedback({
+          kind: 'success',
+          text: `Spot on! ${activeNode.best_move_san || uci} was Stockfish's best move.`,
+        })
+        return
+      }
+
+      setIsBranching(true)
+      try {
+        const evalNode = await analyzeBranch({
+          parent_fen: parentNode.fen,
+          move_uci: uci,
+          parent_id: parentNode.id,
+          parent_ply: parentNode.ply,
+          parent_is_book: parentNode.is_book,
+          depth: settings.engineDepth,
+        })
+        if (evalNode.win_loss <= 6.0) {
+          setActiveReviewSolvedIds((prev) => ({ ...prev, [activeNode.id]: true }))
+          setActiveReviewHintShapes([])
+          setActiveReviewFeedback({
+            kind: 'success',
+            text: `Nice find! ${evalNode.san} is ${evalNode.classification} (${evalNode.win_loss.toFixed(1)}% drop).`,
+          })
+        } else {
+          setActiveReviewFeedback({
+            kind: 'retry',
+            text: `${evalNode.san} is still a ${evalNode.classification} (${evalNode.win_loss.toFixed(1)}% drop) — try again or use Hint.`,
+          })
+          setReviewResetKey((k) => k + 1)
+        }
+      } catch (err) {
+        setGlobalError(err instanceof Error ? err.message : 'Failed to evaluate Active Review move.')
+        setReviewResetKey((k) => k + 1)
+      } finally {
+        setIsBranching(false)
+      }
+    },
+    [activeNode, game.nodes, settings.engineDepth]
+  )
+
   const handleUserMove = useCallback(
     (uci: string) => {
+      if (activeReviewChallenge) {
+        void handleActiveReviewMove(uci)
+        return
+      }
       void playMoveFromNode(activeNode.id, uci)
     },
-    [activeNode.id, playMoveFromNode]
+    [activeNode.id, activeReviewChallenge, handleActiveReviewMove, playMoveFromNode]
   )
+
+  const handleActiveReviewHint = useCallback(() => {
+    const sq = parseUciSquares(activeNode.best_move_uci)
+    if (!sq) return
+    setActiveReviewHintShapes([{ orig: sq.from, brush: 'yellow' }])
+  }, [activeNode.best_move_uci])
+
+  const handleActiveReviewReveal = useCallback(() => {
+    setActiveReviewSolvedIds((prev) => ({ ...prev, [activeNode.id]: true }))
+    setActiveReviewHintShapes([])
+    setActiveReviewFeedback({
+      kind: 'info',
+      text: `Revealed: best was ${activeNode.best_move_san || activeNode.best_move_uci}.`,
+    })
+  }, [activeNode.best_move_san, activeNode.best_move_uci, activeNode.id])
 
   const handleAnalyzeDeeper = useCallback(async () => {
     setIsDeepAnalyzing(true)
@@ -660,8 +962,10 @@ export function App() {
       } else if (e.key.toLowerCase() === 'f') {
         if (appMode === 'review') {
           setOrientation((o) => (o === 'white' ? 'black' : 'white'))
-        } else {
+        } else if (appMode === 'drill') {
           setDrillColor((c) => (c === 'white' ? 'black' : 'white'))
+        } else if (appMode === 'puzzles' && puzzlesSubTab === 'tactics') {
+          setTacticOrientation((o) => (o === 'white' ? 'black' : 'white'))
         }
       } else if (e.key === 'Escape') {
         if (explainData) {
@@ -670,11 +974,12 @@ export function App() {
         }
         setIsImportOpen(false)
         setIsSettingsOpen(false)
+        setIsStatsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [appMode, explainData, goFirst, goLast, goNext, goPrev])
+  }, [appMode, explainData, goFirst, goLast, goNext, goPrev, puzzlesSubTab])
 
   // ================= OPENING DRILL HANDLERS =================
   const beginLineFromRoot = useCallback(
@@ -913,56 +1218,425 @@ export function App() {
     ])
   }, [drillNodeId, drillTree])
 
-  const { boardFen, boardLastMove, boardArrows } = useMemo(() => {
+  // ================= PUZZLES TAB (BLUNDERS + TACTICS) HANDLERS =================
+  const selectBlunderPuzzle = useCallback((bp: BlunderPuzzle) => {
+    setActiveBlunderId(bp.id)
+    setBlunderShapes([])
+    setBlunderStatus('playing')
+    setBlunderFeedback(
+      `Find a better move than ${bp.badMoveSan} for ${bp.moverColor === 'w' ? 'White' : 'Black'}.`
+    )
+    setBlunderResetKey((k) => k + 1)
+  }, [])
+
+  const handleBlunderUserMove = useCallback(
+    (uci: string) => {
+      const bp = progress.blunderPuzzles.find((b) => b.id === activeBlunderId)
+      if (!bp || blunderStatus === 'solved') {
+        setBlunderResetKey((k) => k + 1)
+        return
+      }
+      const after = applyUciMove(bp.fen, uci)
+      const isMate = after ? new Chess(after.fen).isCheckmate() : false
+
+      if (uci === bp.bestMoveUci || isMate) {
+        const nextCount = bp.solvedCount + 1
+        setBlunderStatus('solved')
+        setBlunderShapes([])
+        setBlunderFeedback(
+          nextCount >= 2
+            ? `Solved (${bp.bestMoveSan})! Mastered (${nextCount}/2).`
+            : `Solved (${bp.bestMoveSan})! 1 more solve to Master.`
+        )
+        void persistProgress((prev) => ({
+          ...prev,
+          blunderPuzzles: prev.blunderPuzzles.map((item) =>
+            item.id === bp.id ? { ...item, solvedCount: item.solvedCount + 1 } : item
+          ),
+        }))
+        return
+      }
+
+      setBlunderStatus('wrong')
+      setBlunderFeedback(
+        uci === bp.badMoveUci
+          ? `That was the ${bp.classification} played in your game — try again!`
+          : 'Not the best move — try again or use Hint / Solution.'
+      )
+      setBlunderResetKey((k) => k + 1)
+    },
+    [activeBlunderId, blunderStatus, persistProgress, progress.blunderPuzzles]
+  )
+
+  const handleDeleteBlunder = useCallback(
+    (id: string) => {
+      void persistProgress((prev) => {
+        const next = prev.blunderPuzzles.filter((b) => b.id !== id)
+        return { ...prev, blunderPuzzles: next }
+      })
+      if (activeBlunderId === id) {
+        const remaining = progress.blunderPuzzles.filter((b) => b.id !== id)
+        if (remaining[0]) {
+          selectBlunderPuzzle(remaining[0])
+        } else {
+          setActiveBlunderId(null)
+          setBlunderStatus('idle')
+          setBlunderFeedback('No saved blunders remaining.')
+        }
+      }
+    },
+    [activeBlunderId, persistProgress, progress.blunderPuzzles, selectBlunderPuzzle]
+  )
+
+  const handleNextBlunder = useCallback(() => {
+    const list = progress.blunderPuzzles
+    if (list.length === 0) return
+    const unmastered = list.filter((b) => b.solvedCount < 2 && b.id !== activeBlunderId)
+    const pool = unmastered.length > 0 ? unmastered : list.filter((b) => b.id !== activeBlunderId)
+    const nextBp = pool[0] || list[0]
+    selectBlunderPuzzle(nextBp)
+  }, [activeBlunderId, progress.blunderPuzzles, selectBlunderPuzzle])
+
+  const startLoadedTactic = useCallback((puzzle: TacticPuzzle) => {
+    if (tacticTimerRef.current) window.clearTimeout(tacticTimerRef.current)
+    setActiveTactic(puzzle)
+    setTacticShapes([])
+    setTacticError(null)
+    setTacticFen(puzzle.fen)
+    setTacticLastMove(undefined)
+
+    // Lichess puzzles store FEN before moves[0] (opponent's setup move).
+    // Play moves[0] automatically after a short beat so the player sees the threat.
+    const setupUci = puzzle.moves[0]
+    const setupApplied = setupUci ? applyUciMove(puzzle.fen, setupUci) : null
+    if (!setupApplied) {
+      const side = new Chess(puzzle.fen).turn() === 'w' ? 'white' : 'black'
+      setTacticOrientation(side)
+      setTacticStepIdx(0)
+      setTacticStatus('playing')
+      setTacticFeedback(`Find the best move for ${side === 'white' ? 'White' : 'Black'}!`)
+      return
+    }
+
+    const playerSide = new Chess(setupApplied.fen).turn() === 'w' ? 'white' : 'black'
+    setTacticOrientation(playerSide)
+    setTacticStepIdx(1)
+    setTacticStatus('playing')
+    setTacticFeedback(`Opponent played ${setupApplied.san} — find the tactic!`)
+
+    tacticTimerRef.current = window.setTimeout(() => {
+      setTacticFen(setupApplied.fen)
+      setTacticLastMove([setupApplied.from, setupApplied.to])
+      setTacticResetKey((k) => k + 1)
+    }, 240)
+  }, [])
+
+  const loadNextTactic = useCallback(
+    async (overrideBracket?: RatingBracket, overrideTheme?: string) => {
+      const b = overrideBracket ?? ratingBracket
+      const t = overrideTheme ?? themeFilter
+      const { min, max } = bracketToRange(b)
+      setIsLoadingTactic(true)
+      setTacticError(null)
+      try {
+        const puzzle = await fetchRandomPuzzle({ minRating: min, maxRating: max, theme: t })
+        startLoadedTactic(puzzle)
+      } catch (err) {
+        setTacticError(err instanceof Error ? err.message : 'Failed to load tactic puzzle.')
+      } finally {
+        setIsLoadingTactic(false)
+      }
+    },
+    [ratingBracket, startLoadedTactic, themeFilter]
+  )
+
+  const loadDailyTactic = useCallback(async () => {
+    setIsLoadingTactic(true)
+    setTacticError(null)
+    try {
+      const puzzle = await fetchDailyPuzzle()
+      startLoadedTactic(puzzle)
+    } catch (err) {
+      setTacticError(err instanceof Error ? err.message : 'Failed to load Lichess Daily puzzle.')
+    } finally {
+      setIsLoadingTactic(false)
+    }
+  }, [startLoadedTactic])
+
+  const handleSyncPuzzles = useCallback(async () => {
+    setIsSyncingPuzzles(true)
+    setSyncError(null)
+    try {
+      const res = await syncLichessPuzzles()
+      setPuzzleStatus({ count: res.count, synced: res.synced, source: res.source })
+      await loadNextTactic()
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to download Lichess puzzles.')
+    } finally {
+      setIsSyncingPuzzles(false)
+    }
+  }, [loadNextTactic])
+
+  const handleTacticUserMove = useCallback(
+    (uci: string) => {
+      if (!activeTactic || tacticStatus === 'solved') {
+        setTacticResetKey((k) => k + 1)
+        return
+      }
+      const expectedUci = activeTactic.moves[tacticStepIdx]
+      const applied = applyUciMove(tacticFen, uci)
+      if (!applied) {
+        setTacticResetKey((k) => k + 1)
+        return
+      }
+      const isMate = new Chess(applied.fen).isCheckmate()
+
+      if (uci !== expectedUci && !isMate) {
+        setTacticStatus('wrong')
+        setTacticFeedback('Not the tactical solution — try again!')
+        setTacticResetKey((k) => k + 1)
+        return
+      }
+
+      setTacticShapes([])
+      setTacticFen(applied.fen)
+      setTacticLastMove([applied.from, applied.to])
+
+      const nextIdx = tacticStepIdx + 1
+      if (isMate || nextIdx >= activeTactic.moves.length) {
+        setTacticStatus('solved')
+        setTacticFeedback('Puzzle solved! Click Next Puzzle to continue.')
+        if (!progress.solvedTacticIds.includes(activeTactic.id)) {
+          void persistProgress((prev) =>
+            prev.solvedTacticIds.includes(activeTactic.id)
+              ? prev
+              : { ...prev, solvedTacticIds: [...prev.solvedTacticIds, activeTactic.id] }
+          )
+        }
+        return
+      }
+
+      const oppReplyUci = activeTactic.moves[nextIdx]
+      const oppApplied = applyUciMove(applied.fen, oppReplyUci)
+      if (!oppApplied) {
+        setTacticStatus('solved')
+        setTacticFeedback('Puzzle solved!')
+        return
+      }
+
+      setTacticFeedback(`Correct (${applied.san})! Keep going…`)
+      if (tacticTimerRef.current) window.clearTimeout(tacticTimerRef.current)
+      tacticTimerRef.current = window.setTimeout(() => {
+        setTacticFen(oppApplied.fen)
+        setTacticLastMove([oppApplied.from, oppApplied.to])
+        setTacticStepIdx(nextIdx + 1)
+        setTacticStatus('playing')
+        setTacticFeedback(`Opponent played ${oppApplied.san}. Find the follow-up!`)
+      }, 300)
+    },
+    [activeTactic, persistProgress, progress.solvedTacticIds, tacticFen, tacticStatus, tacticStepIdx]
+  )
+
+  const handleTacticHint = useCallback(() => {
+    if (!activeTactic) return
+    const expected = activeTactic.moves[tacticStepIdx]
+    const sq = parseUciSquares(expected)
+    if (!sq) return
+    setTacticShapes([{ orig: sq.from, brush: 'yellow' }])
+  }, [activeTactic, tacticStepIdx])
+
+  const handleTacticShowSolution = useCallback(() => {
+    if (!activeTactic) return
+    const expected = activeTactic.moves[tacticStepIdx]
+    const sq = parseUciSquares(expected)
+    if (!sq) return
+    setTacticShapes([{ orig: sq.from, dest: sq.to, brush: 'green' }])
+  }, [activeTactic, tacticStepIdx])
+
+  // ================= ENDGAME LAB HANDLERS =================
+  const startEndgameLesson = useCallback((lesson: EndgameLesson) => {
+    setActiveEndgameId(lesson.id)
+    setEndgameFen(lesson.fen)
+    setEndgameLastMove(undefined)
+    setEndgameStatus('playing')
+    setEndgameMoveCount(0)
+    setIsEndgameThinking(false)
+    setEndgameFeedback(
+      `Your turn as ${lesson.playerColor} — achieve a ${lesson.goal}.`
+    )
+    setEndgameResetKey((k) => k + 1)
+  }, [])
+
+  const recordEndgameAttempt = useCallback(
+    (lessonId: string, completed: boolean, resultText: string) => {
+      void persistProgress((prev) => {
+        const existing = prev.endgameProgress[lessonId]
+        return {
+          ...prev,
+          endgameProgress: {
+            ...prev.endgameProgress,
+            [lessonId]: {
+              completed: Boolean(existing?.completed || completed),
+              attempts: (existing?.attempts || 0) + 1,
+              bestResult: existing?.completed ? existing.bestResult : resultText,
+              updatedAt: Date.now(),
+            },
+          },
+        }
+      })
+    },
+    [persistProgress]
+  )
+
+  const handleEndgameUserMove = useCallback(
+    async (uci: string) => {
+      if (endgameStatus !== 'playing' || isEndgameThinking) {
+        setEndgameResetKey((k) => k + 1)
+        return
+      }
+      const lesson = ENDGAME_LESSONS.find((l) => l.id === activeEndgameId) || ENDGAME_LESSONS[0]
+      const applied = applyUciMove(endgameFen, uci)
+      if (!applied) {
+        setEndgameResetKey((k) => k + 1)
+        return
+      }
+
+      const nextMoves = endgameMoveCount + 1
+      setEndgameFen(applied.fen)
+      setEndgameLastMove([applied.from, applied.to])
+      setEndgameMoveCount(nextMoves)
+
+      const boardAfterUser = new Chess(applied.fen)
+      if (boardAfterUser.isCheckmate()) {
+        const won = lesson.goal === 'win'
+        setEndgameStatus(won ? 'won' : 'drawn')
+        setEndgameFeedback('Checkmate! You converted the endgame cleanly.')
+        recordEndgameAttempt(lesson.id, true, 'Checkmate')
+        return
+      }
+      if (boardAfterUser.isDraw()) {
+        if (lesson.goal === 'draw') {
+          setEndgameStatus('drawn')
+          setEndgameFeedback('Draw achieved! You held the theoretical draw.')
+          recordEndgameAttempt(lesson.id, true, 'Draw held')
+        } else {
+          setEndgameStatus('lost')
+          setEndgameFeedback('Game drawn — try again to convert this winning endgame.')
+          recordEndgameAttempt(lesson.id, false, 'Stalemate / Draw')
+        }
+        return
+      }
+
+      setIsEndgameThinking(true)
+      try {
+        const res = await analyzePosition({ fen: applied.fen, depth: 14 })
+        if (!res.best_move_uci) {
+          setEndgameStatus('drawn')
+          setEndgameFeedback('Game ended.')
+          return
+        }
+        const replyApplied = applyUciMove(applied.fen, res.best_move_uci)
+        if (!replyApplied) return
+        setEndgameFen(replyApplied.fen)
+        setEndgameLastMove([replyApplied.from, replyApplied.to])
+
+        const boardAfterEngine = new Chess(replyApplied.fen)
+        if (boardAfterEngine.isCheckmate()) {
+          setEndgameStatus('lost')
+          setEndgameFeedback('Stockfish delivered checkmate. Click Restart Position to try again.')
+          recordEndgameAttempt(lesson.id, false, 'Lost')
+          return
+        }
+        if (boardAfterEngine.isDraw()) {
+          if (lesson.goal === 'draw') {
+            setEndgameStatus('drawn')
+            setEndgameFeedback('Draw achieved! You held the theoretical draw.')
+            recordEndgameAttempt(lesson.id, true, 'Draw held')
+          } else {
+            setEndgameStatus('lost')
+            setEndgameFeedback('Game drawn — try again to win this endgame.')
+            recordEndgameAttempt(lesson.id, false, 'Draw')
+          }
+          return
+        }
+
+        // In Draw-goal exercises, if player holds within +/-0.50 pawns for 16+ moves, award completion
+        if (
+          lesson.goal === 'draw' &&
+          nextMoves >= 16 &&
+          res.eval_mate === null &&
+          res.eval_cp !== null &&
+          Math.abs(res.eval_cp) <= 55
+        ) {
+          setEndgameStatus('drawn')
+          setEndgameFeedback('Draw held! Your defense neutralized the position cleanly.')
+          recordEndgameAttempt(lesson.id, true, 'Draw held')
+          return
+        }
+
+        setEndgameFeedback(`Stockfish played ${replyApplied.san}. Your turn!`)
+      } catch (err) {
+        setGlobalError(err instanceof Error ? err.message : 'Stockfish failed to respond.')
+      } finally {
+        setIsEndgameThinking(false)
+      }
+    },
+    [activeEndgameId, endgameFen, endgameMoveCount, endgameStatus, isEndgameThinking, recordEndgameAttempt]
+  )
+
+  // Determine board state for active mode
+  const reviewBoardState = useMemo(() => {
     if (explainData) {
       const step = explainStepIndex > 0 ? explainData.steps[explainStepIndex - 1] : null
       const nextStep =
         explainStepIndex < explainData.steps.length ? explainData.steps[explainStepIndex] : null
-
       const fen = step ? step.fen : explainData.line_start_fen
       const lastMv: [Key, Key] | undefined = step
         ? [step.from_sq as Key, step.to_sq as Key]
         : undefined
       const shapes: DrawShape[] = []
       if (nextStep) {
-        shapes.push({
-          orig: nextStep.from_sq as Key,
-          dest: nextStep.to_sq as Key,
-          brush: 'yellow',
-        })
+        shapes.push({ orig: nextStep.from_sq as Key, dest: nextStep.to_sq as Key, brush: 'yellow' })
       } else if (step) {
-        shapes.push({
-          orig: step.from_sq as Key,
-          dest: step.to_sq as Key,
-          brush: 'green',
-        })
+        shapes.push({ orig: step.from_sq as Key, dest: step.to_sq as Key, brush: 'green' })
       }
-      return { boardFen: fen, boardLastMove: lastMv, boardArrows: shapes }
+      return { fen, lastMove: lastMv, arrows: shapes }
+    }
+
+    if (activeReviewChallenge && activeNode.parent_id && game.nodes[activeNode.parent_id]) {
+      const parent = game.nodes[activeNode.parent_id]
+      const parentLast: [Key, Key] | undefined =
+        parent.from_sq && parent.to_sq
+          ? [parent.from_sq as Key, parent.to_sq as Key]
+          : undefined
+      return {
+        fen: parent.fen,
+        lastMove: parentLast,
+        arrows: activeReviewHintShapes,
+      }
     }
 
     const lastMv: [Key, Key] | undefined =
       activeNode.from_sq && activeNode.to_sq
         ? [activeNode.from_sq as Key, activeNode.to_sq as Key]
         : undefined
-
     const shapes: DrawShape[] = []
     if (settings.showBestArrow) {
       const nextBest = parseUciSquares(activeNode.pv_uci[0])
       if (nextBest) {
-        shapes.push({
-          orig: nextBest.from,
-          dest: nextBest.to,
-          brush: 'green',
-        })
+        shapes.push({ orig: nextBest.from, dest: nextBest.to, brush: 'green' })
       }
     }
-
-    return {
-      boardFen: activeNode.fen,
-      boardLastMove: lastMv,
-      boardArrows: shapes,
-    }
-  }, [activeNode, explainData, explainStepIndex, settings.showBestArrow])
+    return { fen: activeNode.fen, lastMove: lastMv, arrows: shapes }
+  }, [
+    activeNode,
+    activeReviewChallenge,
+    activeReviewHintShapes,
+    explainData,
+    explainStepIndex,
+    game.nodes,
+    settings.showBestArrow,
+  ])
 
   const drillCurrentNode = drillTree?.nodes[drillNodeId]
   const drillBoardFen = drillCurrentNode?.fen || INITIAL_FEN
@@ -970,6 +1644,10 @@ export function App() {
     drillCurrentNode?.from_sq && drillCurrentNode?.to_sq
       ? [drillCurrentNode.from_sq as Key, drillCurrentNode.to_sq as Key]
       : undefined
+
+  const activeBlunder = progress.blunderPuzzles.find((b) => b.id === activeBlunderId) || null
+  const activeEndgame =
+    ENDGAME_LESSONS.find((l) => l.id === activeEndgameId) || ENDGAME_LESSONS[0]
 
   const whiteName =
     game.headers.White && game.headers.White !== '?' ? game.headers.White : 'White'
@@ -979,7 +1657,7 @@ export function App() {
   return (
     <div className="min-h-screen app-canvas text-[#231f1c] dark:text-[#ebe6df] flex flex-col">
       {/* Top Navbar */}
-      <header className="h-14 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] bg-[#ffffff]/95 dark:bg-[#1c1a18] px-4 flex items-center justify-between gap-3 shrink-0">
+      <header className="h-14 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] bg-[#ffffff]/95 dark:bg-[#1c1a18] px-4 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#231f1c] dark:bg-[#262320] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.1)] flex items-center justify-center text-[#f5f2ed] dark:text-[#ebe6df] font-semibold text-base shrink-0">
             ♞
@@ -989,30 +1667,30 @@ export function App() {
               <h1 className="text-sm font-semibold tracking-tight text-[#231f1c] dark:text-[#ebe6df]">
                 SanjaliReviews
               </h1>
-              <span className="hidden md:inline-block text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/5 text-[#6d655d] dark:text-[#b5ada3]">
+              <span className="hidden lg:inline-block text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/5 text-[#6d655d] dark:text-[#b5ada3]">
                 Game Review
               </span>
             </div>
-            <p className="text-[11px] text-[#6d655d] dark:text-[#9c948b] truncate">
+            <p className="hidden sm:block text-[11px] text-[#6d655d] dark:text-[#9c948b] truncate">
               Stockfish {health?.stockfish_ready ? 'Ready' : 'Checking'} · Gemini{' '}
               {health?.gemini_model || 'gemini-3.6-flash'}
             </p>
           </div>
         </div>
 
-        {/* Mode Switcher: Game Review vs Opening Drill */}
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)]">
+        {/* Mode Switcher: Game Review | Opening Drill | Puzzles | Endgame Lab */}
+        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] overflow-x-auto">
           <button
             type="button"
             onClick={() => setAppMode('review')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer shrink-0 ${
               appMode === 'review'
                 ? 'bg-[#4e7357] text-[#f4f6f4]'
                 : 'text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Game Review</span>
+            <span className="hidden md:inline">Game Review</span>
           </button>
           <button
             type="button"
@@ -1027,27 +1705,59 @@ export function App() {
                 )
               }
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer shrink-0 ${
               appMode === 'drill'
                 ? 'bg-[#4e7357] text-[#f4f6f4]'
                 : 'text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
             }`}
           >
             <GraduationCap className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Opening Drill</span>
+            <span className="hidden md:inline">Opening Drill</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAppMode('puzzles')
+              if (!activeBlunderId && progress.blunderPuzzles[0]) {
+                selectBlunderPuzzle(progress.blunderPuzzles[0])
+              }
+              if (!activeTactic) {
+                void loadNextTactic()
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer shrink-0 ${
+              appMode === 'puzzles'
+                ? 'bg-[#4e7357] text-[#f4f6f4]'
+                : 'text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
+            }`}
+          >
+            <Puzzle className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Puzzles</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setAppMode('endgame')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer shrink-0 ${
+              appMode === 'endgame'
+                ? 'bg-[#4e7357] text-[#f4f6f4]'
+                : 'text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
+            }`}
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Endgame Lab</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           {appMode === 'review' && game.nodes[game.root_id]?.children.length === 0 && (
             <button
               type="button"
               onClick={() => void handleLoadPgn(SAMPLE_OPERA_PGN)}
               disabled={isAnalyzingGame}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-medium text-[#231f1c] dark:text-[#d8d2ca] transition cursor-pointer disabled:opacity-45"
+              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-medium text-[#231f1c] dark:text-[#d8d2ca] transition cursor-pointer disabled:opacity-45"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
-              Review Sample Game
+              Sample Game
             </button>
           )}
 
@@ -1055,7 +1765,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setIsImportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition cursor-pointer"
             >
               <FolderOpen className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Import Game</span>
@@ -1064,15 +1774,21 @@ export function App() {
 
           <button
             type="button"
+            onClick={() => setIsStatsOpen(true)}
+            title="View Accuracy & Improvement Stats"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-medium text-[#231f1c] dark:text-[#d8d2ca] transition cursor-pointer"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
+            <span className="hidden sm:inline">Stats</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setThemeMode((m) => (m === 'dark' ? 'light' : 'dark'))}
             title={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             className="p-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] transition cursor-pointer"
           >
-            {themeMode === 'dark' ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
+            {themeMode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           <button
@@ -1118,22 +1834,23 @@ export function App() {
         />
 
         {/* Column 2: Center EvalBar + Chessboard */}
-        {appMode === 'review' ? (
+        {appMode === 'review' && (
           <section className="flex items-stretch justify-center gap-2 w-full max-w-[630px] mx-auto">
             <EvalBar
               evalCp={activeNode.eval_cp}
               evalMate={activeNode.eval_mate}
               orientation={orientation}
               isAnalyzing={isBranching || isDeepAnalyzing || isAnalyzingGame}
+              hidden={activeReviewChallenge}
             />
             <div className="flex-1 min-w-0">
               <ChessBoardPanel
-                fen={boardFen}
+                fen={reviewBoardState.fen}
                 orientation={orientation}
-                lastMove={boardLastMove}
-                classification={activeNode.classification}
-                classificationSquare={activeNode.to_sq}
-                arrows={boardArrows}
+                lastMove={reviewBoardState.lastMove}
+                classification={activeReviewChallenge ? null : activeNode.classification}
+                classificationSquare={activeReviewChallenge ? null : activeNode.to_sq}
+                arrows={reviewBoardState.arrows}
                 isExplainMode={Boolean(explainData)}
                 isBranching={isBranching}
                 isDeepAnalyzing={isDeepAnalyzing}
@@ -1141,17 +1858,16 @@ export function App() {
                 canNext={activeNode.children.length > 0}
                 whitePlayer={{ name: whiteName, rating: game.headers.WhiteElo }}
                 blackPlayer={{ name: blackName, rating: game.headers.BlackElo }}
-                showBestArrow={settings.showBestArrow}
+                showBestArrow={settings.showBestArrow && !activeReviewChallenge}
                 boardTheme={settings.boardTheme}
                 pieceTheme={settings.pieceTheme}
                 pieceWoodTint={settings.pieceWoodTint}
+                boardResetKey={reviewResetKey}
                 onToggleBestArrow={() =>
                   saveSettings({ ...settings, showBestArrow: !settings.showBestArrow })
                 }
                 onUserMove={handleUserMove}
-                onFlipBoard={() =>
-                  setOrientation((o) => (o === 'white' ? 'black' : 'white'))
-                }
+                onFlipBoard={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
                 onGoFirst={goFirst}
                 onGoPrev={goPrev}
                 onGoNext={goNext}
@@ -1160,7 +1876,9 @@ export function App() {
               />
             </div>
           </section>
-        ) : (
+        )}
+
+        {appMode === 'drill' && (
           <section className="flex items-stretch justify-center gap-2 w-full max-w-[630px] mx-auto">
             <div className="flex-1 min-w-0">
               <ChessBoardPanel
@@ -1195,8 +1913,123 @@ export function App() {
           </section>
         )}
 
-        {/* Column 3: Right Coach / Moves / Explorer / Drill Panel */}
-        {appMode === 'review' ? (
+        {appMode === 'puzzles' && (
+          <section className="flex items-stretch justify-center gap-2 w-full max-w-[630px] mx-auto">
+            <div className="flex-1 min-w-0">
+              {puzzlesSubTab === 'blunders' ? (
+                <ChessBoardPanel
+                  fen={activeBlunder?.fen || INITIAL_FEN}
+                  orientation={activeBlunder?.moverColor === 'b' ? 'black' : 'white'}
+                  lastMove={undefined}
+                  classification={null}
+                  classificationSquare={null}
+                  arrows={blunderShapes}
+                  isExplainMode={!activeBlunder || blunderStatus === 'solved'}
+                  isBranching={false}
+                  isDeepAnalyzing={false}
+                  canPrev={false}
+                  canNext={false}
+                  whitePlayer={{
+                    name: activeBlunder?.moverColor === 'w' ? 'You (Find Best)' : 'Opponent',
+                  }}
+                  blackPlayer={{
+                    name: activeBlunder?.moverColor === 'b' ? 'You (Find Best)' : 'Opponent',
+                  }}
+                  showBestArrow={false}
+                  boardTheme={settings.boardTheme}
+                  pieceTheme={settings.pieceTheme}
+                  pieceWoodTint={settings.pieceWoodTint}
+                  boardResetKey={blunderResetKey}
+                  onToggleBestArrow={() => {}}
+                  onUserMove={handleBlunderUserMove}
+                  onFlipBoard={() => {}}
+                  onGoFirst={() => {}}
+                  onGoPrev={() => {}}
+                  onGoNext={() => {}}
+                  onGoLast={() => {}}
+                  onAnalyzeDeeper={() => {}}
+                />
+              ) : (
+                <ChessBoardPanel
+                  fen={tacticFen}
+                  orientation={tacticOrientation}
+                  lastMove={tacticLastMove}
+                  classification={null}
+                  classificationSquare={null}
+                  arrows={tacticShapes}
+                  isExplainMode={!activeTactic || tacticStatus === 'solved'}
+                  isBranching={false}
+                  isDeepAnalyzing={false}
+                  canPrev={false}
+                  canNext={false}
+                  whitePlayer={{
+                    name: tacticOrientation === 'white' ? 'You (Solve Tactic)' : 'Opponent',
+                  }}
+                  blackPlayer={{
+                    name: tacticOrientation === 'black' ? 'You (Solve Tactic)' : 'Opponent',
+                  }}
+                  showBestArrow={false}
+                  boardTheme={settings.boardTheme}
+                  pieceTheme={settings.pieceTheme}
+                  pieceWoodTint={settings.pieceWoodTint}
+                  boardResetKey={tacticResetKey}
+                  onToggleBestArrow={() => {}}
+                  onUserMove={handleTacticUserMove}
+                  onFlipBoard={() =>
+                    setTacticOrientation((o) => (o === 'white' ? 'black' : 'white'))
+                  }
+                  onGoFirst={() => {}}
+                  onGoPrev={() => {}}
+                  onGoNext={() => {}}
+                  onGoLast={() => {}}
+                  onAnalyzeDeeper={() => {}}
+                />
+              )}
+            </div>
+          </section>
+        )}
+
+        {appMode === 'endgame' && (
+          <section className="flex items-stretch justify-center gap-2 w-full max-w-[630px] mx-auto">
+            <div className="flex-1 min-w-0">
+              <ChessBoardPanel
+                fen={endgameFen}
+                orientation={activeEndgame.playerColor}
+                lastMove={endgameLastMove}
+                classification={null}
+                classificationSquare={null}
+                arrows={[]}
+                isExplainMode={endgameStatus !== 'playing' || isEndgameThinking}
+                isBranching={isEndgameThinking}
+                isDeepAnalyzing={false}
+                canPrev={false}
+                canNext={false}
+                whitePlayer={{
+                  name: activeEndgame.playerColor === 'white' ? 'You' : 'Stockfish',
+                }}
+                blackPlayer={{
+                  name: activeEndgame.playerColor === 'black' ? 'You' : 'Stockfish',
+                }}
+                showBestArrow={false}
+                boardTheme={settings.boardTheme}
+                pieceTheme={settings.pieceTheme}
+                pieceWoodTint={settings.pieceWoodTint}
+                boardResetKey={endgameResetKey}
+                onToggleBestArrow={() => {}}
+                onUserMove={(uci) => void handleEndgameUserMove(uci)}
+                onFlipBoard={() => {}}
+                onGoFirst={() => {}}
+                onGoPrev={() => {}}
+                onGoNext={() => {}}
+                onGoLast={() => {}}
+                onAnalyzeDeeper={() => {}}
+              />
+            </div>
+          </section>
+        )}
+
+        {/* Column 3: Right Panel */}
+        {appMode === 'review' && (
           <aside className="flex flex-col gap-2.5 w-full lg:h-[calc(100vh-5rem)] lg:min-h-[680px]">
             <CoachBox
               activeNode={activeNode}
@@ -1206,6 +2039,17 @@ export function App() {
               isExplaining={isExplaining}
               explainError={explainError}
               hasNextMove={activeNode.children.length > 0}
+              activeReviewEnabled={activeReviewEnabled}
+              activeReviewChallenge={activeReviewChallenge}
+              activeReviewFeedback={activeReviewFeedback}
+              onToggleActiveReview={() => {
+                setActiveReviewEnabled((v) => !v)
+                setActiveReviewFeedback(null)
+                setActiveReviewHintShapes([])
+                setReviewResetKey((k) => k + 1)
+              }}
+              onActiveReviewHint={handleActiveReviewHint}
+              onActiveReviewReveal={handleActiveReviewReveal}
               onClickExplain={() => void handleClickExplain('default')}
               onClickExplainOpeningIdea={() => void handleClickExplain('opening_idea')}
               onExitExplain={() => {
@@ -1276,10 +2120,12 @@ export function App() {
               onSelectNode={selectNode}
             />
           </aside>
-        ) : (
-          <aside className="flex flex-col gap-3 w-full">
+        )}
+
+        {appMode === 'drill' && (
+          <aside className="flex flex-col gap-2.5 w-full">
             <OpeningDrillPanel
-              repertoires={editorRepertoires}
+              repertoires={customRepertoires}
               activeRepertoireId={activeOpeningId}
               activeOpeningName={activeOpeningName}
               selectedOpeningPgn={selectedOpeningMeta?.pgn || null}
@@ -1313,6 +2159,80 @@ export function App() {
             />
           </aside>
         )}
+
+        {appMode === 'puzzles' && (
+          <aside className="w-full">
+            <PuzzlesPanel
+              subTab={puzzlesSubTab}
+              onChangeSubTab={(tab) => {
+                setPuzzlesSubTab(tab)
+                if (tab === 'blunders' && !activeBlunderId && progress.blunderPuzzles[0]) {
+                  selectBlunderPuzzle(progress.blunderPuzzles[0])
+                }
+                if (tab === 'tactics' && !activeTactic) {
+                  void loadNextTactic()
+                }
+              }}
+              blunderPuzzles={progress.blunderPuzzles}
+              activeBlunderId={activeBlunderId}
+              blunderStatus={blunderStatus}
+              blunderFeedback={blunderFeedback}
+              onSelectBlunder={selectBlunderPuzzle}
+              onDeleteBlunder={handleDeleteBlunder}
+              onBlunderHint={() => {
+                if (!activeBlunder) return
+                const sq = parseUciSquares(activeBlunder.bestMoveUci)
+                if (sq) setBlunderShapes([{ orig: sq.from, brush: 'yellow' }])
+              }}
+              onBlunderShowSolution={() => {
+                if (!activeBlunder) return
+                const sq = parseUciSquares(activeBlunder.bestMoveUci)
+                if (sq) setBlunderShapes([{ orig: sq.from, dest: sq.to, brush: 'green' }])
+              }}
+              onNextBlunder={handleNextBlunder}
+              puzzleStatus={puzzleStatus}
+              isSyncingPuzzles={isSyncingPuzzles}
+              syncError={syncError}
+              onSyncPuzzles={() => void handleSyncPuzzles()}
+              ratingBracket={ratingBracket}
+              onChangeRatingBracket={(b) => {
+                setRatingBracket(b)
+                void loadNextTactic(b, themeFilter)
+              }}
+              themeFilter={themeFilter}
+              onChangeThemeFilter={(t) => {
+                setThemeFilter(t)
+                void loadNextTactic(ratingBracket, t)
+              }}
+              activeTactic={activeTactic}
+              tacticStepIdx={tacticStepIdx}
+              tacticStatus={tacticStatus}
+              tacticFeedback={tacticFeedback}
+              isLoadingTactic={isLoadingTactic}
+              tacticError={tacticError}
+              solvedTacticCount={progress.solvedTacticIds.length}
+              onLoadNextTactic={() => void loadNextTactic()}
+              onLoadDailyTactic={() => void loadDailyTactic()}
+              onTacticHint={handleTacticHint}
+              onTacticShowSolution={handleTacticShowSolution}
+            />
+          </aside>
+        )}
+
+        {appMode === 'endgame' && (
+          <aside className="w-full">
+            <EndgameLabPanel
+              activeLessonId={activeEndgameId}
+              endgameProgress={progress.endgameProgress}
+              status={endgameStatus}
+              feedback={endgameFeedback}
+              moveCount={endgameMoveCount}
+              isEngineThinking={isEndgameThinking}
+              onSelectLesson={startEndgameLesson}
+              onRestartLesson={() => startEndgameLesson(activeEndgame)}
+            />
+          </aside>
+        )}
       </main>
 
       {/* Modals */}
@@ -1332,6 +2252,12 @@ export function App() {
         onClose={() => setIsSettingsOpen(false)}
         onSave={saveSettings}
         onClearExplainCache={clearExplainCache}
+      />
+
+      <StatsModal
+        isOpen={isStatsOpen}
+        progress={progress}
+        onClose={() => setIsStatsOpen(false)}
       />
 
       {/* Full-game analyzing overlay with Live SSE Progress Bar & Cancel */}

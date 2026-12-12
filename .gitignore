@@ -2,3 +2,5 @@ node_modules/
 .venv/
 __pycache__/
 .env
+backend/data/puzzles.json
+backend/data/progress.json

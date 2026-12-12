@@ -23,6 +23,14 @@ from engine import (
 )
 from explorer import fetch_opening_explorer
 from gemini_service import explain_move
+from progress_store import load_progress, record_game_and_blunders, save_progress
+from puzzles_service import (
+    fetch_daily_puzzle,
+    get_puzzles_status,
+    get_random_puzzle,
+    load_puzzles,
+    run_puzzle_sync,
+)
 from models import (
     AnalyzeBranchRequest,
     AnalyzeGameRequest,
@@ -37,12 +45,18 @@ from models import (
     MoveNodePayload,
     ParsePgnTreeRequest,
     ParsePgnTreeResponse,
+    ProgressPayload,
+    PuzzlePayload,
+    PuzzleStatusResponse,
+    PuzzleSyncResponse,
+    RecordGameProgressRequest,
 )
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     eco_book.load()
+    load_puzzles()
     yield
     stockfish_manager.close()
 
@@ -248,3 +262,63 @@ def api_parse_pgn_tree(req: ParsePgnTreeRequest) -> ParsePgnTreeResponse:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to parse PGN repertoire: {exc}") from exc
+
+
+@app.get("/api/progress", response_model=ProgressPayload)
+def api_get_progress() -> ProgressPayload:
+    return load_progress()
+
+
+@app.post("/api/progress", response_model=ProgressPayload)
+def api_save_progress(req: ProgressPayload) -> ProgressPayload:
+    return save_progress(req)
+
+
+@app.post("/api/progress/record-game", response_model=ProgressPayload)
+def api_record_game_progress(req: RecordGameProgressRequest) -> ProgressPayload:
+    return record_game_and_blunders(req)
+
+
+@app.get("/api/puzzles/status", response_model=PuzzleStatusResponse)
+def api_puzzles_status() -> PuzzleStatusResponse:
+    return get_puzzles_status()
+
+
+@app.get("/api/puzzles/random", response_model=PuzzlePayload)
+def api_puzzles_random(
+    min_rating: int | None = Query(default=None, ge=400, le=3200),
+    max_rating: int | None = Query(default=None, ge=400, le=3200),
+    theme: str | None = Query(default=None),
+    exclude: str | None = Query(default=None),
+    skip_solved: bool = Query(default=True),
+) -> PuzzlePayload:
+    excluded_ids: set[str] = set()
+    if skip_solved:
+        excluded_ids.update(load_progress().solvedTacticIds)
+    if exclude:
+        excluded_ids.update(x.strip() for x in exclude.split(",") if x.strip())
+    try:
+        return get_random_puzzle(
+            min_rating=min_rating,
+            max_rating=max_rating,
+            theme=theme,
+            exclude_ids=excluded_ids,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/puzzles/sync", response_model=PuzzleSyncResponse)
+def api_puzzles_sync() -> PuzzleSyncResponse:
+    try:
+        return run_puzzle_sync()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to download Lichess puzzles: {exc}") from exc
+
+
+@app.get("/api/puzzles/daily", response_model=PuzzlePayload)
+async def api_puzzles_daily() -> PuzzlePayload:
+    try:
+        return await fetch_daily_puzzle()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

@@ -1,0 +1,133 @@
+export interface EndgameLesson {
+  id: string
+  title: string
+  category: string
+  rating: number
+  goal: 'win' | 'draw'
+  playerColor: 'white' | 'black'
+  fen: string
+  hint: string
+}
+
+export const ENDGAME_LESSONS: EndgameLesson[] = [
+  {
+    id: 'eg_opposition',
+    title: 'Direct Opposition',
+    category: 'King & Pawn',
+    rating: 1050,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '4k3/8/8/8/8/3K4/4P3/8 w - - 0 1',
+    hint: 'Step to e4 to advance ahead of your pawn, then claim direct opposition (e5 vs e7) when Black responds.',
+  },
+  {
+    id: 'eg_key_squares',
+    title: 'Key Squares on the 6th Rank',
+    category: 'King & Pawn',
+    rating: 1100,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '3k4/8/8/4K3/4P3/8/8/8 w - - 0 1',
+    hint: 'Step onto d6 or f6 to occupy one of the key squares in front of your pawn.',
+  },
+  {
+    id: 'eg_pawn_breakthrough',
+    title: '3 vs 3 Pawn Breakthrough',
+    category: 'King & Pawn',
+    rating: 1200,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '7k/ppp5/8/PPP5/8/8/8/4K3 w - - 0 1',
+    hint: 'Sacrifice the center pawn with 1. b6! Whichever pawn recaptures, push the opposite wing pawn to promote.',
+  },
+  {
+    id: 'eg_outside_passer',
+    title: 'Outside Passed Pawn',
+    category: 'King & Pawn',
+    rating: 1300,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '8/5pk1/6p1/8/P7/6P1/5PK1/8 w - - 0 1',
+    hint: 'Push the a-pawn to lure the Black king away, then invade the kingside pawns with your king.',
+  },
+  {
+    id: 'eg_rule_of_square',
+    title: 'Rule of the Square',
+    category: 'King & Pawn',
+    rating: 1000,
+    goal: 'draw',
+    playerColor: 'white',
+    fen: '7k/8/8/1p6/8/8/6K1/8 w - - 0 1',
+    hint: 'Step diagonally toward the b5 pawn right away with 1. Kf3 to enter its square and catch it before promotion.',
+  },
+  {
+    id: 'eg_rook_king_mate',
+    title: 'Rook + King Checkmate',
+    category: 'Checkmate Technique',
+    rating: 1050,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '6k1/8/5K2/8/8/8/8/R7 w - - 0 1',
+    hint: 'Shrink the box with your rook and bring your king into opposition before delivering mate on the edge.',
+  },
+  {
+    id: 'eg_wrong_bishop',
+    title: 'Wrong-Color Bishop Draw',
+    category: 'Minor Piece',
+    rating: 1250,
+    goal: 'draw',
+    playerColor: 'black',
+    fen: '7k/8/5K2/7P/6B1/8/8/8 b - - 0 1',
+    hint: 'The light-squared bishop cannot drive your king out of the dark h8 corner. Stay between g8 and h8.',
+  },
+  {
+    id: 'eg_queen_vs_pawn',
+    title: 'Queen vs. 7th-Rank Pawn',
+    category: 'Queen Endgame',
+    rating: 1350,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '8/8/8/8/1Q6/6K1/2p5/3k4 w - - 0 1',
+    hint: 'Use checks and pins to force the Black king in front of the c2 pawn, giving your king a free tempo to approach.',
+  },
+  {
+    id: 'eg_philidor',
+    title: 'Philidor Defense (3rd Rank)',
+    category: 'Rook Endgame',
+    rating: 1450,
+    goal: 'draw',
+    playerColor: 'black',
+    fen: '4k3/8/4P3/4K3/8/8/r7/5R2 b - - 0 1',
+    hint: 'Place your rook on the 6th rank (Ra6!) to prevent the White king from advancing; once e7 is pushed, check from behind.',
+  },
+  {
+    id: 'eg_lucena',
+    title: 'Lucena Position (Bridge)',
+    category: 'Rook Endgame',
+    rating: 1550,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1',
+    hint: 'First drive the Black king away with Re1-d1+ or build the bridge on the 4th rank (Re4!) to shelter your king from checks.',
+  },
+  {
+    id: 'eg_two_bishops',
+    title: 'Two Bishops Checkmate',
+    category: 'Checkmate Technique',
+    rating: 1500,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '7k/8/6K1/8/8/8/4BB2/8 w - - 0 1',
+    hint: 'Coordinate both bishops on adjacent diagonals and bring your king to f7/g6 to trap the enemy king in the corner.',
+  },
+  {
+    id: 'eg_queen_vs_rook',
+    title: 'Queen vs. Rook',
+    category: 'Major Piece',
+    rating: 1600,
+    goal: 'win',
+    playerColor: 'white',
+    fen: '3k4/8/4K3/8/8/8/3r4/6Q1 w - - 0 1',
+    hint: 'Drive the king and rook to the edge and look for double attacks (checks that fork the rook) to separate them.',
+  },
+]

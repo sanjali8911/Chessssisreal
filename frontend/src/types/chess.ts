@@ -218,6 +218,66 @@ export interface SavedRepertoire {
   updatedAt: number
 }
 
+export interface BlunderPuzzle {
+  id: string
+  fen: string
+  moverColor: 'w' | 'b'
+  moveNumber: number
+  badMoveUci: string
+  badMoveSan: string
+  bestMoveUci: string
+  bestMoveSan: string
+  evalSwing: number
+  classification: string
+  openingName?: string | null
+  solvedCount: number
+  createdAt: number
+}
+
+export interface GameHistoryEntry {
+  id: string
+  date: string
+  opening: string
+  eco?: string | null
+  color: 'w' | 'b' | 'both'
+  overallAccuracy: number
+  openingAccuracy?: number | null
+  middlegameAccuracy?: number | null
+  endgameAccuracy?: number | null
+}
+
+export interface EndgameProgressEntry {
+  completed: boolean
+  attempts: number
+  bestResult?: string | null
+  updatedAt: number
+}
+
+export interface ProgressData {
+  blunderPuzzles: BlunderPuzzle[]
+  solvedTacticIds: string[]
+  gameHistory: GameHistoryEntry[]
+  endgameProgress: Record<string, EndgameProgressEntry>
+}
+
+export interface TacticPuzzle {
+  id: string
+  fen: string
+  moves: string[]
+  rating: number
+  themes: string[]
+}
+
+export interface PuzzleStatusResponse {
+  count: number
+  synced: boolean
+  source: 'lichess_db' | 'bundled'
+}
+
+export interface PuzzleSyncResponse extends PuzzleStatusResponse {
+  message: string
+}
+
 export interface ClassificationMeta {
   label: Classification
   symbol: string

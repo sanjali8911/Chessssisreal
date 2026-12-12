@@ -9,6 +9,12 @@ import type {
   HealthResponse,
   MoveNode,
   ParsePgnTreeResponse,
+  ProgressData,
+  PuzzleStatusResponse,
+  PuzzleSyncResponse,
+  TacticPuzzle,
+  BlunderPuzzle,
+  GameHistoryEntry,
 } from '../types/chess'
 
 const DIRECT_BACKEND_BASE = 'http://127.0.0.1:8000'
@@ -282,4 +288,61 @@ export async function parsePgnTree(pgn: string): Promise<ParsePgnTreeResponse> {
     body: JSON.stringify({ pgn }),
   })
   return handleResponse<ParsePgnTreeResponse>(res)
+}
+
+export async function fetchProgress(): Promise<ProgressData> {
+  const res = await apiFetch('/api/progress')
+  return handleResponse<ProgressData>(res)
+}
+
+export async function saveProgress(progress: ProgressData): Promise<ProgressData> {
+  const res = await apiFetch('/api/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(progress),
+  })
+  return handleResponse<ProgressData>(res)
+}
+
+export async function recordGameProgress(params: {
+  game?: GameHistoryEntry | null
+  blunders?: BlunderPuzzle[]
+}): Promise<ProgressData> {
+  const res = await apiFetch('/api/progress/record-game', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      game: params.game || null,
+      blunders: params.blunders || [],
+    }),
+  })
+  return handleResponse<ProgressData>(res)
+}
+
+export async function fetchPuzzlesStatus(): Promise<PuzzleStatusResponse> {
+  const res = await apiFetch('/api/puzzles/status')
+  return handleResponse<PuzzleStatusResponse>(res)
+}
+
+export async function fetchRandomPuzzle(params?: {
+  minRating?: number
+  maxRating?: number
+  theme?: string
+}): Promise<TacticPuzzle> {
+  const qs = new URLSearchParams()
+  if (params?.minRating !== undefined) qs.set('min_rating', String(params.minRating))
+  if (params?.maxRating !== undefined) qs.set('max_rating', String(params.maxRating))
+  if (params?.theme && params.theme !== 'all') qs.set('theme', params.theme)
+  const res = await apiFetch(`/api/puzzles/random${qs.toString() ? `?${qs.toString()}` : ''}`)
+  return handleResponse<TacticPuzzle>(res)
+}
+
+export async function syncLichessPuzzles(): Promise<PuzzleSyncResponse> {
+  const res = await apiFetch('/api/puzzles/sync', { method: 'POST' })
+  return handleResponse<PuzzleSyncResponse>(res)
+}
+
+export async function fetchDailyPuzzle(): Promise<TacticPuzzle> {
+  const res = await apiFetch('/api/puzzles/daily')
+  return handleResponse<TacticPuzzle>(res)
 }

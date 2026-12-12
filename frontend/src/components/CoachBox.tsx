@@ -4,10 +4,13 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  Eye,
+  EyeOff,
   GitBranch,
   Lightbulb,
   Loader2,
   Sparkles,
+  Target,
 } from 'lucide-react'
 import { CLASSIFICATION_META, type ExplainResponse, type MoveNode } from '../types/chess'
 import { formatEvalShort } from '../utils/chessHelpers'
@@ -20,6 +23,12 @@ interface CoachBoxProps {
   isExplaining: boolean
   explainError: string | null
   hasNextMove: boolean
+  activeReviewEnabled: boolean
+  activeReviewChallenge: boolean
+  activeReviewFeedback: { kind: 'info' | 'success' | 'retry'; text: string } | null
+  onToggleActiveReview: () => void
+  onActiveReviewHint: () => void
+  onActiveReviewReveal: () => void
   onClickExplain: () => void
   onClickExplainOpeningIdea?: () => void
   onExitExplain: () => void
@@ -85,6 +94,12 @@ export function CoachBox({
   isExplaining,
   explainError,
   hasNextMove,
+  activeReviewEnabled,
+  activeReviewChallenge,
+  activeReviewFeedback,
+  onToggleActiveReview,
+  onActiveReviewHint,
+  onActiveReviewReveal,
   onClickExplain,
   onClickExplainOpeningIdea,
   onExitExplain,
@@ -216,115 +231,217 @@ export function CoachBox({
     )
   }
 
-  // Normal Coach Mode
+  // Normal Coach Mode (with Active Review support)
   return (
     <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl p-3 space-y-2 shrink-0">
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0">
-          {clsMeta ? (
-            <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${clsMeta.badgeBg} ${clsMeta.badgeText}`}
-            >
-              {clsMeta.symbol}
-            </div>
-          ) : (
-            <div className="w-8 h-8 rounded-lg bg-[#efebe4] dark:bg-[#262320] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] flex items-center justify-center text-sm font-bold text-[#231f1c] dark:text-[#ebe6df] shrink-0">
-              ♞
-            </div>
-          )}
+      {/* Active Review toggle bar */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)]">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6d655d] dark:text-[#9c948b]">
+          Coach
+        </span>
+        <button
+          type="button"
+          onClick={onToggleActiveReview}
+          title="Active Review hides eval and best move on mistakes/blunders until you find a better move"
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border transition cursor-pointer ${
+            activeReviewEnabled
+              ? 'bg-[#4e7357] border-[#4e7357] text-[#f4f6f4]'
+              : 'bg-[#efebe4] dark:bg-[#262320] border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
+          }`}
+        >
+          <Target className="w-3 h-3" />
+          Active Review {activeReviewEnabled ? 'ON' : 'OFF'}
+        </button>
+      </div>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2
-                className={`text-sm font-semibold leading-snug tabular-nums ${
-                  clsMeta ? clsMeta.textColor : 'text-[#231f1c] dark:text-[#ebe6df]'
-                }`}
-              >
-                {getCoachHeadline(activeNode, isRoot)}
-              </h2>
-              {activeNode.is_first_out_of_book && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#6688a8]/15 text-[#476887] dark:text-[#88a8c7] border border-[#6688a8]/30">
-                  <BookOpen className="w-2.5 h-2.5" />
-                  First Out of Book
-                </span>
+      {activeReviewChallenge ? (
+        <>
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              {clsMeta && (
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${clsMeta.badgeBg} ${clsMeta.badgeText}`}
+                >
+                  {clsMeta.symbol}
+                </div>
               )}
-              {!activeNode.is_mainline && !isRoot && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#a67c52]/15 text-[#7f5c39] dark:text-[#c49c73] border border-[#a67c52]/30">
-                  <GitBranch className="w-2.5 h-2.5" />
-                  Branch
-                </span>
-              )}
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[#231f1c] dark:text-[#ebe6df] leading-snug">
+                  {activeNode.move_number}
+                  {activeNode.mover_color === 'w' ? '.' : '...'} {activeNode.san} was a{' '}
+                  {activeNode.classification}
+                </h2>
+                <p className="text-xs text-[#6d655d] dark:text-[#9c948b] mt-0.5 leading-relaxed">
+                  Eval &amp; best move hidden. Drag a stronger move for{' '}
+                  {activeNode.mover_color === 'w' ? 'White' : 'Black'} on the board!
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-[#6d655d] dark:text-[#9c948b] mt-0.5 leading-relaxed tabular-nums">
-              {getCoachSummaryLine(activeNode, isRoot)}
-            </p>
+            <div className="px-2 py-1 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-mono text-[#9c948b] shrink-0">
+              <EyeOff className="w-3.5 h-3.5" />
+            </div>
           </div>
-        </div>
 
-        <div className="px-2.5 py-1 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-mono font-semibold text-[#231f1c] dark:text-[#ebe6df] shrink-0 tabular-nums">
-          {evalLabel}
-        </div>
-      </div>
-
-      {!isRoot && activeNode.short_explanation && (
-        <div className="text-xs leading-relaxed text-[#231f1c] dark:text-[#d8d2ca] bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg px-3 py-2">
-          {activeNode.short_explanation}
-        </div>
-      )}
-
-      {!isRoot && activeNode.is_first_out_of_book && onClickExplainOpeningIdea && (
-        <button
-          type="button"
-          onClick={onClickExplainOpeningIdea}
-          disabled={isExplaining}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6688a8]/12 hover:bg-[#6688a8]/20 border border-[#6688a8]/30 text-[#476887] dark:text-[#88a8c7] font-medium text-xs transition disabled:opacity-45 cursor-pointer"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          Explain Opening Idea (Out-of-Book Plan)
-        </button>
-      )}
-
-      {explainError && (
-        <div className="text-xs text-[#904141] dark:text-[#cf7c7c] bg-[#b85c5c]/10 border border-[#b85c5c]/30 rounded-lg px-2.5 py-2">
-          {explainError}
-        </div>
-      )}
-
-      <div className="grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={onClickExplain}
-          disabled={isRoot || isExplaining}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-        >
-          {isExplaining ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+          {activeReviewFeedback && (
+            <div
+              className={`text-xs rounded-lg px-3 py-2 border ${
+                activeReviewFeedback.kind === 'success'
+                  ? 'bg-[#4e7357]/12 border-[#4e7357]/35 text-[#3f5e47] dark:text-[#86b48a]'
+                  : activeReviewFeedback.kind === 'retry'
+                    ? 'bg-[#c27d4a]/12 border-[#c27d4a]/35 text-[#91562b] dark:text-[#d29364]'
+                    : 'bg-[#f5f2ed] dark:bg-[#141312] border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca]'
+              }`}
+            >
+              {activeReviewFeedback.text}
+            </div>
           )}
-          {isExplaining ? 'Explaining…' : 'Explain'}
-        </button>
 
-        <button
-          type="button"
-          onClick={onClickBest}
-          disabled={!activeNode.best_move_uci}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-        >
-          <Lightbulb className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
-          Best
-        </button>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={onActiveReviewHint}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition cursor-pointer"
+            >
+              <Lightbulb className="w-3.5 h-3.5 text-[#c4a35a]" />
+              Hint
+            </button>
 
-        <button
-          type="button"
-          onClick={onClickNext}
-          disabled={!hasNextMove}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-        >
-          Next
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={onActiveReviewReveal}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Reveal
+            </button>
+
+            <button
+              type="button"
+              onClick={onClickNext}
+              disabled={!hasNextMove}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              Next
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              {clsMeta ? (
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${clsMeta.badgeBg} ${clsMeta.badgeText}`}
+                >
+                  {clsMeta.symbol}
+                </div>
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-[#efebe4] dark:bg-[#262320] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] flex items-center justify-center text-sm font-bold text-[#231f1c] dark:text-[#ebe6df] shrink-0">
+                  ♞
+                </div>
+              )}
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2
+                    className={`text-sm font-semibold leading-snug tabular-nums ${
+                      clsMeta ? clsMeta.textColor : 'text-[#231f1c] dark:text-[#ebe6df]'
+                    }`}
+                  >
+                    {getCoachHeadline(activeNode, isRoot)}
+                  </h2>
+                  {activeNode.is_first_out_of_book && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#6688a8]/15 text-[#476887] dark:text-[#88a8c7] border border-[#6688a8]/30">
+                      <BookOpen className="w-2.5 h-2.5" />
+                      First Out of Book
+                    </span>
+                  )}
+                  {!activeNode.is_mainline && !isRoot && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#a67c52]/15 text-[#7f5c39] dark:text-[#c49c73] border border-[#a67c52]/30">
+                      <GitBranch className="w-2.5 h-2.5" />
+                      Branch
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#6d655d] dark:text-[#9c948b] mt-0.5 leading-relaxed tabular-nums">
+                  {getCoachSummaryLine(activeNode, isRoot)}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-2.5 py-1 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-mono font-semibold text-[#231f1c] dark:text-[#ebe6df] shrink-0 tabular-nums">
+              {evalLabel}
+            </div>
+          </div>
+
+          {activeReviewFeedback?.kind === 'success' && (
+            <div className="text-xs rounded-lg px-3 py-1.5 bg-[#4e7357]/12 border border-[#4e7357]/35 text-[#3f5e47] dark:text-[#86b48a]">
+              {activeReviewFeedback.text}
+            </div>
+          )}
+
+          {!isRoot && activeNode.short_explanation && (
+            <div className="text-xs leading-relaxed text-[#231f1c] dark:text-[#d8d2ca] bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg px-3 py-2">
+              {activeNode.short_explanation}
+            </div>
+          )}
+
+          {!isRoot && activeNode.is_first_out_of_book && onClickExplainOpeningIdea && (
+            <button
+              type="button"
+              onClick={onClickExplainOpeningIdea}
+              disabled={isExplaining}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6688a8]/12 hover:bg-[#6688a8]/20 border border-[#6688a8]/30 text-[#476887] dark:text-[#88a8c7] font-medium text-xs transition disabled:opacity-45 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Explain Opening Idea (Out-of-Book Plan)
+            </button>
+          )}
+
+          {explainError && (
+            <div className="text-xs text-[#904141] dark:text-[#cf7c7c] bg-[#b85c5c]/10 border border-[#b85c5c]/30 rounded-lg px-2.5 py-2">
+              {explainError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={onClickExplain}
+              disabled={isRoot || isExplaining}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              {isExplaining ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              {isExplaining ? 'Explaining…' : 'Explain'}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClickBest}
+              disabled={!activeNode.best_move_uci}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              <Lightbulb className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
+              Best
+            </button>
+
+            <button
+              type="button"
+              onClick={onClickNext}
+              disabled={!hasNextMove}
+              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              Next
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

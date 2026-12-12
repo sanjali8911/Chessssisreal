@@ -231,3 +231,71 @@ class ParsePgnTreeResponse(BaseModel):
     headers: dict[str, str]
     opening: OpeningPayload | None = None
     total_lines: int
+
+
+class BlunderPuzzlePayload(BaseModel):
+    id: str
+    fen: str
+    moverColor: Literal["w", "b"]
+    moveNumber: int = 1
+    badMoveUci: str
+    badMoveSan: str
+    bestMoveUci: str
+    bestMoveSan: str
+    evalSwing: float = 0.0
+    classification: str = "Blunder"
+    openingName: str | None = None
+    solvedCount: int = 0
+    createdAt: int = 0
+
+
+class GameHistoryEntry(BaseModel):
+    id: str
+    date: str
+    opening: str
+    eco: str | None = None
+    color: Literal["w", "b", "both"] = "both"
+    overallAccuracy: float
+    openingAccuracy: float | None = None
+    middlegameAccuracy: float | None = None
+    endgameAccuracy: float | None = None
+
+
+class EndgameProgressEntry(BaseModel):
+    completed: bool = False
+    attempts: int = 0
+    bestResult: str | None = None
+    updatedAt: int = 0
+
+
+class ProgressPayload(BaseModel):
+    blunderPuzzles: list[BlunderPuzzlePayload] = Field(default_factory=list)
+    solvedTacticIds: list[str] = Field(default_factory=list)
+    gameHistory: list[GameHistoryEntry] = Field(default_factory=list)
+    endgameProgress: dict[str, EndgameProgressEntry] = Field(default_factory=dict)
+
+
+class RecordGameProgressRequest(BaseModel):
+    game: GameHistoryEntry | None = None
+    blunders: list[BlunderPuzzlePayload] = Field(default_factory=list)
+
+
+class PuzzlePayload(BaseModel):
+    id: str
+    fen: str
+    moves: list[str]
+    rating: int
+    themes: list[str] = Field(default_factory=list)
+
+
+class PuzzleStatusResponse(BaseModel):
+    count: int
+    synced: bool
+    source: Literal["lichess_db", "bundled"]
+
+
+class PuzzleSyncResponse(BaseModel):
+    count: int
+    synced: bool
+    source: Literal["lichess_db", "bundled"]
+    message: str
