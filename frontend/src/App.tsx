@@ -1197,7 +1197,7 @@ export function App() {
 
         {/* Column 3: Right Coach / Moves / Explorer / Drill Panel */}
         {appMode === 'review' ? (
-          <aside className="flex flex-col gap-3 w-full lg:h-[calc(100vh-5.25rem)] lg:min-h-[600px]">
+          <aside className="flex flex-col gap-2.5 w-full lg:h-[calc(100vh-5rem)] lg:min-h-[680px]">
             <CoachBox
               activeNode={activeNode}
               isRoot={isRoot}

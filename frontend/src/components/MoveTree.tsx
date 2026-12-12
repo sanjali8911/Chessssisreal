@@ -191,8 +191,8 @@ export function MoveTree({ rootId, nodes, activeNodeId, onSelectNode }: MoveTree
   }
 
   return (
-    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl flex flex-col min-h-0 flex-1 overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] shrink-0">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl flex-1 min-h-[240px] flex flex-col overflow-hidden">
+      <div className="shrink-0 px-3 py-2 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider text-[#6d655d] dark:text-[#9c948b]">
           Move List & Variations
         </span>
@@ -209,7 +209,7 @@ export function MoveTree({ rootId, nodes, activeNodeId, onSelectNode }: MoveTree
         </button>
       </div>
 
-      <div className="overflow-y-auto p-2.5 space-y-1 flex-1 min-h-[150px]">
+      <div className="overflow-y-auto flex-1 p-2.5 space-y-1">
         {rootVariations.length > 0 && (
           <div className="mb-2">
             {rootVariations.map((varId) => (

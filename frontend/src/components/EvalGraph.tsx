@@ -107,7 +107,7 @@ export function EvalGraph({
         <span className="text-[11px] text-[#8c8379] dark:text-[#7c746c]">Click to jump</span>
       </div>
 
-      <div className="h-[100px] w-full">
+      <div className="h-[115px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}

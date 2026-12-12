@@ -104,7 +104,7 @@ export function CoachBox({
       explainStepIndex > 0 ? explainData.steps[explainStepIndex - 1] : null
 
     return (
-      <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#4e7357]/45 rounded-xl p-3.5 space-y-3 shrink-0">
+      <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#4e7357]/45 rounded-xl p-3 space-y-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-[#4e7357]/15 border border-[#4e7357]/35 flex items-center justify-center shrink-0">
@@ -218,7 +218,7 @@ export function CoachBox({
 
   // Normal Coach Mode
   return (
-    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl p-3.5 space-y-2.5 shrink-0">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl p-3 space-y-2 shrink-0">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
           {clsMeta ? (

@@ -60,7 +60,7 @@ export function OpeningExplorerPanel({
   }, [fen, db, lichessToken, refreshTick])
 
   return (
-    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl flex flex-col min-h-0 flex-1 overflow-hidden">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl flex-1 min-h-[240px] flex flex-col overflow-hidden">
       {/* Header & DB Switcher */}
       <div className="px-3 py-2 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -117,7 +117,7 @@ export function OpeningExplorerPanel({
       </div>
 
       {/* Body */}
-      <div className="overflow-y-auto p-2.5 space-y-1.5 flex-1 min-h-[150px]">
+      <div className="overflow-y-auto flex-1 p-2.5 space-y-1.5">
         {loading && !data && (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#6d655d] dark:text-[#9c948b]">
             <Loader2 className="w-4 h-4 animate-spin text-[#4e7357]" />
