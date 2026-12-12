@@ -1,11 +1,14 @@
 import type {
   AnalyzeGameResponse,
   AnalyzePositionResponse,
+  AnalyzeProgress,
   ChessComGameSummary,
   Classification,
   ExplainResponse,
+  ExplorerResponse,
   HealthResponse,
   MoveNode,
+  ParsePgnTreeResponse,
 } from '../types/chess'
 
 const DIRECT_BACKEND_BASE = 'http://127.0.0.1:8000'
@@ -47,6 +50,9 @@ async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
         }
         return res
       } catch (err) {
+        if (init?.signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+          throw err
+        }
         lastErr = err
       }
     }
@@ -110,6 +116,87 @@ export async function analyzeGame(params: {
   return handleResponse<AnalyzeGameResponse>(res)
 }
 
+export async function analyzeGameStream(
+  params: {
+    pgn?: string
+    fen?: string
+    depth: number
+  },
+  options?: {
+    onProgress?: (progress: AnalyzeProgress) => void
+    signal?: AbortSignal
+  }
+): Promise<AnalyzeGameResponse> {
+  const res = await apiFetch('/api/analyze-game-stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+    signal: options?.signal,
+  })
+
+  if (!res.ok) {
+    return handleResponse<AnalyzeGameResponse>(res)
+  }
+  if (!res.body) {
+    return analyzeGame(params)
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let finalResult: AnalyzeGameResponse | null = null
+
+  const processEventBlock = (block: string) => {
+    const lines = block.split(/\r?\n/)
+    let eventName = 'message'
+    const dataLines: string[] = []
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim()
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim())
+      }
+    }
+    if (dataLines.length === 0) return
+    const rawData = dataLines.join('\n')
+    const parsed = JSON.parse(rawData)
+    if (eventName === 'progress') {
+      options?.onProgress?.(parsed as AnalyzeProgress)
+    } else if (eventName === 'complete') {
+      finalResult = parsed as AnalyzeGameResponse
+    } else if (eventName === 'error') {
+      throw new Error(parsed?.detail || 'Engine analysis failed.')
+    } else if (eventName === 'cancelled') {
+      throw new DOMException('Analysis cancelled', 'AbortError')
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let boundary = buffer.search(/\r?\n\r?\n/)
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary)
+      const sepMatch = buffer.slice(boundary).match(/^\r?\n\r?\n/)
+      buffer = buffer.slice(boundary + (sepMatch ? sepMatch[0].length : 2))
+      if (block.trim()) {
+        processEventBlock(block)
+      }
+      boundary = buffer.search(/\r?\n\r?\n/)
+    }
+  }
+
+  if (buffer.trim()) {
+    processEventBlock(buffer)
+  }
+
+  if (!finalResult) {
+    throw new Error('Analysis stream ended before returning results.')
+  }
+  return finalResult
+}
+
 export async function analyzeBranch(params: {
   parent_fen: string
   move_uci: string
@@ -146,6 +233,7 @@ export async function explainMove(
     classification: Classification | null
     depth: number
     opening_name?: string | null
+    explain_mode?: 'default' | 'opening_idea'
   },
   geminiApiKey?: string
 ): Promise<ExplainResponse> {
@@ -170,4 +258,28 @@ export async function fetchChessComGames(
   const url = `/api/chesscom/games?username=${encodeURIComponent(username.trim())}&limit=${limit}`
   const res = await apiFetch(url)
   return handleResponse<{ username: string; games: ChessComGameSummary[] }>(res)
+}
+
+export async function fetchOpeningExplorer(
+  fen: string,
+  db: 'lichess' | 'masters',
+  lichessToken?: string,
+  signal?: AbortSignal
+): Promise<ExplorerResponse> {
+  const headers: Record<string, string> = {}
+  if (lichessToken && lichessToken.trim()) {
+    headers['X-Lichess-Token'] = lichessToken.trim()
+  }
+  const url = `/api/explorer?fen=${encodeURIComponent(fen)}&db=${encodeURIComponent(db)}`
+  const res = await apiFetch(url, { headers, signal })
+  return handleResponse<ExplorerResponse>(res)
+}
+
+export async function parsePgnTree(pgn: string): Promise<ParsePgnTreeResponse> {
+  const res = await apiFetch('/api/parse-pgn-tree', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pgn }),
+  })
+  return handleResponse<ParsePgnTreeResponse>(res)
 }

@@ -16,6 +16,7 @@ from tactics import (
     extract_tactical_facts,
     format_eval,
     generate_offline_explain_text,
+    generate_offline_opening_idea_text,
 )
 
 SYSTEM_PROMPT = """You are an expert, encouraging chess coach writing concise move explanations for a Game Review dashboard.
@@ -26,8 +27,15 @@ STRICT GROUNDING RULES:
 3. Explain WHY the move is strong, book, inaccurate, a mistake, a miss, or a blunder in 2 to 4 crisp, insightful sentences. For weak moves (Inaccuracy, Mistake, Miss, Blunder), clearly explain why the played move loses ground AND what the best move would have achieved.
 4. Reference key moves from the provided Stockfish line using standard SAN notation so the user can step through them on the board."""
 
-# In-memory cache keyed by (fen_before, move_uci, depth)
-_EXPLAIN_CACHE: dict[tuple[str, str, int], ExplainResponse] = {}
+OPENING_IDEA_SYSTEM_PROMPT = """You are an expert chess coach explaining the strategic opening transition where a game leaves known book theory.
+
+STRICT GROUNDING RULES:
+1. Use ONLY the opening name, position FEN, move played, and Stockfish continuation(s) provided in the prompt.
+2. NEVER invent or hallucinate unverified captures, tactics, or lines not present in the provided position/PV.
+3. In 3 to 4 clear sentences, explain the **strategic opening plan** at this exact out-of-book transition: center control, piece development, king safety, and typical pawn breaks/plans shown by the Stockfish continuation."""
+
+# In-memory cache keyed by (fen_before, move_uci, depth, explain_mode)
+_EXPLAIN_CACHE: dict[tuple[str, str, int, str], ExplainResponse] = {}
 
 
 def _build_steps(start_board: chess.Board, pv_uci: list[str], max_steps: int = 8) -> tuple[list[RefutationStep], list[chess.Move]]:
@@ -77,6 +85,7 @@ def _call_gemini_with_fallback(
     api_keys: list[str],
     models: list[str],
     prompt_text: str,
+    system_instruction: str = SYSTEM_PROMPT,
 ) -> tuple[str | None, str | None, str | None]:
     """Try Gemini models/keys in order. Returns (text, model_used, failure_reason)."""
     if not api_keys:
@@ -97,7 +106,7 @@ def _call_gemini_with_fallback(
             for use_thinking_budget in (True, False):
                 try:
                     cfg_kwargs: dict[str, object] = {
-                        "system_instruction": SYSTEM_PROMPT,
+                        "system_instruction": system_instruction,
                         "temperature": 0.3,
                         "max_output_tokens": 450,
                     }
@@ -149,7 +158,8 @@ def explain_move(req: ExplainRequest, header_api_key: str | None = None) -> Expl
     if played_move not in board_before.legal_moves:
         raise ValueError(f"Illegal move {req.move_uci} for given fen_before.")
 
-    cache_key = (board_before.fen(), req.move_uci, effective_depth)
+    explain_mode = req.explain_mode or "default"
+    cache_key = (board_before.fen(), req.move_uci, effective_depth, explain_mode)
     if cache_key in _EXPLAIN_CACHE:
         cached_resp = _EXPLAIN_CACHE[cache_key]
         return cached_resp.model_copy(update={"cached": True})
@@ -228,36 +238,55 @@ def explain_move(req: ExplainRequest, header_api_key: str | None = None) -> Expl
     prompt_lines.append("Verified python-chess tactical facts:")
     for f in facts:
         prompt_lines.append(f"- {f}")
-    prompt_lines.append(
-        "\nExplain to the player why this move received this classification, referencing only the concrete lines and facts above."
-    )
+    if explain_mode == "opening_idea":
+        prompt_lines.append(
+            "\nThis is the FIRST out-of-book move where the game leaves opening theory. "
+            "Explain the strategic opening plan here (center control, piece development, king safety, and typical pawn breaks) "
+            "grounded in the position, opening name, and Stockfish continuation above."
+        )
+    else:
+        prompt_lines.append(
+            "\nExplain to the player why this move received this classification, referencing only the concrete lines and facts above."
+        )
 
     api_keys = get_gemini_api_keys(header_api_key)
     models = get_gemini_models()
+    sys_prompt = OPENING_IDEA_SYSTEM_PROMPT if explain_mode == "opening_idea" else SYSTEM_PROMPT
     explanation_text, model_used, fallback_reason = _call_gemini_with_fallback(
         api_keys=api_keys,
         models=models,
         prompt_text="\n".join(prompt_lines),
+        system_instruction=sys_prompt,
     )
 
     fallback_used = False
     if not explanation_text:
         fallback_used = True
         model_used = "stockfish-coach"
-        explanation_text = generate_offline_explain_text(
-            board_before=board_before,
-            played_move=played_move,
-            classification=cls_label,
-            cp_before=eval_before.cp,
-            mate_before=eval_before.mate,
-            cp_after=eval_after.cp,
-            mate_after=eval_after.mate,
-            win_loss=win_loss,
-            best_move=best_move,
-            best_pv=best_pv_moves,
-            refutation_pv=refutation_pv_moves,
-            opening_name=req.opening_name,
-        )
+        if explain_mode == "opening_idea":
+            explanation_text = generate_offline_opening_idea_text(
+                board_before=board_before,
+                played_move=played_move,
+                best_move=best_move,
+                best_pv=best_pv_moves,
+                refutation_pv=refutation_pv_moves,
+                opening_name=req.opening_name,
+            )
+        else:
+            explanation_text = generate_offline_explain_text(
+                board_before=board_before,
+                played_move=played_move,
+                classification=cls_label,
+                cp_before=eval_before.cp,
+                mate_before=eval_before.mate,
+                cp_after=eval_after.cp,
+                mate_after=eval_after.mate,
+                win_loss=win_loss,
+                best_move=best_move,
+                best_pv=best_pv_moves,
+                refutation_pv=refutation_pv_moves,
+                opening_name=req.opening_name,
+            )
 
     result = ExplainResponse(
         explanation=explanation_text,

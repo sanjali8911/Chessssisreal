@@ -42,20 +42,20 @@ function CustomDot(props: {
   let r = 0
 
   if (isSelected) {
-    fill = '#f59e0b'
-    r = 5
-  } else if (cls === 'Blunder') {
-    fill = '#dc2626'
-    r = 3.5
+    fill = '#6a996e'
+    r = 4.5
+  } else if (cls === 'Blunder' || cls === 'Miss') {
+    fill = '#b85c5c'
+    r = 3
   } else if (cls === 'Mistake') {
-    fill = '#f97316'
-    r = 3
+    fill = '#c27d4a'
+    r = 2.8
   } else if (cls === 'Brilliant') {
-    fill = '#06b6d4'
-    r = 3.5
-  } else if (cls === 'Great') {
-    fill = '#0ea5e9'
+    fill = '#5b9aa0'
     r = 3
+  } else if (cls === 'Great') {
+    fill = '#6688a8'
+    r = 2.8
   }
 
   if (r === 0) return null
@@ -65,7 +65,7 @@ function CustomDot(props: {
       cy={cy}
       r={r}
       fill={fill}
-      stroke="#181512"
+      stroke="#1c1a18"
       strokeWidth={1.5}
     />
   )
@@ -99,15 +99,15 @@ export function EvalGraph({
   }, [nodes, pathIds])
 
   return (
-    <div className="bg-[#1e1814]/82 backdrop-blur-xs border border-stone-700/55 rounded-xl p-2.5 shrink-0 shadow-md">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl p-2.5 shrink-0">
       <div className="flex items-center justify-between px-1 mb-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6d655d] dark:text-[#9c948b]">
           Evaluation Graph
         </span>
-        <span className="text-[11px] text-stone-500">Click any point to jump</span>
+        <span className="text-[11px] text-[#8c8379] dark:text-[#7c746c]">Click to jump</span>
       </div>
 
-      <div className="h-[112px] w-full">
+      <div className="h-[100px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}
@@ -124,23 +124,23 @@ export function EvalGraph({
           >
             <defs>
               <linearGradient id="evalFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f5f0e6" stopOpacity={0.7} />
-                <stop offset="50%" stopColor="#a89f91" stopOpacity={0.22} />
-                <stop offset="100%" stopColor="#26211c" stopOpacity={0.65} />
+                <stop offset="0%" stopColor="#ebe6df" stopOpacity={0.55} />
+                <stop offset="50%" stopColor="#9c948b" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="#262320" stopOpacity={0.5} />
               </linearGradient>
             </defs>
             <XAxis dataKey="index" hide />
             <YAxis domain={[-10, 10]} hide />
-            <ReferenceLine y={0} stroke="#57534e" strokeDasharray="3 3" />
+            <ReferenceLine y={0} stroke="#787067" strokeDasharray="3 3" />
             <Tooltip
               content={({ active, payload }) => {
                 if (!active || !payload || !payload[0]) return null
                 const pt = payload[0].payload as GraphPoint
                 return (
-                  <div className="bg-stone-950/95 border border-stone-700 rounded-md px-2.5 py-1.5 text-xs shadow-xl">
-                    <div className="font-semibold text-stone-100">{pt.label}</div>
-                    <div className="text-stone-400 font-mono">
-                      Eval: <span className="text-amber-300">{pt.evalText}</span>
+                  <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.12)] rounded-lg px-2.5 py-1.5 text-xs shadow-lg">
+                    <div className="font-medium text-[#231f1c] dark:text-[#ebe6df] tabular-nums">{pt.label}</div>
+                    <div className="text-[#6d655d] dark:text-[#9c948b] font-mono tabular-nums">
+                      Eval: <span className="text-[#4e7357] dark:text-[#86b48a]">{pt.evalText}</span>
                       {pt.classification ? ` · ${pt.classification}` : ''}
                     </div>
                   </div>
@@ -150,8 +150,8 @@ export function EvalGraph({
             <Area
               type="monotone"
               dataKey="evalValue"
-              stroke="#e7dfd3"
-              strokeWidth={1.75}
+              stroke="#b7afa3"
+              strokeWidth={1.6}
               fill="url(#evalFill)"
               isAnimationActive={false}
               dot={(dotProps) => (
@@ -163,7 +163,7 @@ export function EvalGraph({
                   activeNodeId={activeNodeId}
                 />
               )}
-              activeDot={{ r: 5, fill: '#f59e0b', stroke: '#181512', strokeWidth: 1.5 }}
+              activeDot={{ r: 4.5, fill: '#6a996e', stroke: '#1c1a18', strokeWidth: 1.5 }}
             />
           </AreaChart>
         </ResponsiveContainer>

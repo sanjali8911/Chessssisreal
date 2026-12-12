@@ -4,6 +4,7 @@ import io
 import threading
 import uuid
 from dataclasses import dataclass
+from typing import Callable
 
 import chess
 import chess.engine
@@ -15,11 +16,17 @@ from eval_math import classify_move, eval_to_win_percent
 from models import (
     AnalyzeGameResponse,
     AnalyzePositionResponse,
+    DrillNodePayload,
     GameSummaryPayload,
     MoveNodePayload,
     OpeningPayload,
+    ParsePgnTreeResponse,
 )
 from tactics import generate_short_explanation
+
+
+class AnalysisCancelledError(Exception):
+    """Raised when a streaming game analysis is cancelled by the client."""
 
 
 @dataclass
@@ -295,7 +302,20 @@ def _build_node_from_eval(
     return node, is_book
 
 
-def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, depth: int | None = None) -> AnalyzeGameResponse:
+def _count_pgn_nodes(pgn_node: chess.pgn.GameNode) -> int:
+    total = 0
+    for child in pgn_node.variations:
+        total += 1 + _count_pgn_nodes(child)
+    return total
+
+
+def analyze_game_tree(
+    pgn_text: str | None = None,
+    fen_text: str | None = None,
+    depth: int | None = None,
+    progress_cb: Callable[[int, int], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+) -> AnalyzeGameResponse:
     effective_depth = depth or get_default_depth()
     eco_book.load()
 
@@ -315,9 +335,16 @@ def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, 
     else:
         raise ValueError("Provide either a PGN or a FEN string.")
 
+    total_moves = _count_pgn_nodes(game)
+    if cancel_check and cancel_check():
+        raise AnalysisCancelledError("Analysis cancelled.")
+
     root_board = game.board()
     root_fen = root_board.fen()
     root_eval = stockfish_manager.evaluate_fen(root_fen, effective_depth, multipv=2)
+
+    if progress_cb:
+        progress_cb(0, total_moves)
 
     nodes: dict[str, MoveNodePayload] = {}
     root_id = "root"
@@ -344,6 +371,7 @@ def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, 
     if root_node.opening_eco and root_node.opening_name:
         deepest_opening = OpeningPayload(eco=root_node.opening_eco, name=root_node.opening_name)
 
+    first_out_of_book_id: str | None = None
     counter = 0
 
     def walk(
@@ -355,8 +383,10 @@ def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, 
         parent_is_book: bool,
         branch_is_mainline: bool,
     ) -> None:
-        nonlocal counter, deepest_opening
+        nonlocal counter, deepest_opening, first_out_of_book_id
         for idx, child_pgn in enumerate(pgn_node.variations):
+            if cancel_check and cancel_check():
+                raise AnalysisCancelledError("Analysis cancelled.")
             counter += 1
             child_id = f"m{counter}"
             move = child_pgn.move
@@ -377,8 +407,15 @@ def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, 
                 parent_is_book=parent_is_book,
                 is_mainline=child_mainline,
             )
+            if child_mainline and root_is_standard and not child_book and first_out_of_book_id is None:
+                node_payload.is_first_out_of_book = True
+                first_out_of_book_id = child_id
+
             nodes[child_id] = node_payload
             nodes[parent_id].children.append(child_id)
+
+            if progress_cb:
+                progress_cb(counter, total_moves)
 
             if child_mainline:
                 if node_payload.opening_eco and node_payload.opening_name:
@@ -430,6 +467,89 @@ def analyze_game_tree(pgn_text: str | None = None, fen_text: str | None = None, 
             black_counts=black_counts,
         ),
         depth=effective_depth,
+        first_out_of_book_id=first_out_of_book_id,
+    )
+
+
+def parse_pgn_repertoire(pgn_text: str) -> ParsePgnTreeResponse:
+    """Parse a PGN (with optional sub-variations) into a lightweight move tree for Opening Drill Mode."""
+    if not pgn_text or not pgn_text.strip():
+        raise ValueError("Please paste a PGN repertoire first.")
+    eco_book.load()
+
+    parsed = chess.pgn.read_game(io.StringIO(pgn_text.strip()))
+    if parsed is None:
+        raise ValueError("Could not parse PGN. Please check the PGN syntax.")
+
+    headers = {k: v for k, v in parsed.headers.items()}
+    root_board = parsed.board()
+    root_id = "root"
+    nodes: dict[str, DrillNodePayload] = {
+        root_id: DrillNodePayload(
+            id=root_id,
+            parent_id=None,
+            children=[],
+            ply=0,
+            move_number=root_board.fullmove_number,
+            mover_color=None,
+            side_to_move="w" if root_board.turn == chess.WHITE else "b",
+            fen=root_board.fen(),
+        )
+    }
+
+    counter = 0
+    total_lines = 0
+    deepest_opening: OpeningPayload | None = None
+    root_op = eco_book.lookup_board(root_board)
+    if root_op:
+        deepest_opening = OpeningPayload(eco=root_op.eco, name=root_op.name)
+
+    def walk(pgn_node: chess.pgn.GameNode, parent_id: str, board_before: chess.Board, ply: int) -> None:
+        nonlocal counter, total_lines, deepest_opening
+        if not pgn_node.variations:
+            if parent_id != root_id:
+                total_lines += 1
+            return
+        for child_pgn in pgn_node.variations:
+            counter += 1
+            cid = f"d{counter}"
+            mv = child_pgn.move
+            san = board_before.san(mv)
+            board_after = board_before.copy()
+            board_after.push(mv)
+            op = eco_book.lookup_board(board_after)
+            if op:
+                deepest_opening = OpeningPayload(eco=op.eco, name=op.name)
+            nodes[cid] = DrillNodePayload(
+                id=cid,
+                parent_id=parent_id,
+                children=[],
+                ply=ply + 1,
+                move_number=board_before.fullmove_number,
+                mover_color="w" if board_before.turn == chess.WHITE else "b",
+                side_to_move="w" if board_after.turn == chess.WHITE else "b",
+                uci=mv.uci(),
+                san=san,
+                from_sq=chess.square_name(mv.from_square),
+                to_sq=chess.square_name(mv.to_square),
+                fen=board_after.fen(),
+            )
+            nodes[parent_id].children.append(cid)
+            walk(child_pgn, cid, board_after, ply + 1)
+
+    walk(parsed, root_id, root_board, 0)
+    if counter == 0:
+        raise ValueError("This PGN has no moves to drill.")
+
+    if deepest_opening is None and headers.get("ECO") and headers.get("Opening"):
+        deepest_opening = OpeningPayload(eco=headers["ECO"], name=headers["Opening"])
+
+    return ParsePgnTreeResponse(
+        root_id=root_id,
+        nodes=nodes,
+        headers=headers,
+        opening=deepest_opening,
+        total_lines=max(1, total_lines),
     )
 
 

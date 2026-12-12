@@ -419,3 +419,35 @@ def generate_offline_explain_text(
         eval_sentence = f"The evaluation stands at {ev_after} (from {ev_before})."
 
     return f"{short} {eval_sentence} Step through the engine line below to see the concrete follow-up on the board."
+
+
+def generate_offline_opening_idea_text(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move | None,
+    best_pv: list[chess.Move],
+    refutation_pv: list[chess.Move],
+    opening_name: str | None = None,
+) -> str:
+    """Build a strategic opening-plan explanation when Gemini is unavailable."""
+    played_san = board_before.san(played_move)
+    board_after = board_before.copy()
+    board_after.push(played_move)
+    opening_label = opening_name or "this opening structure"
+    best_line = _pv_to_san_string(board_before, best_pv[:5])
+    cont_line = _pv_to_san_string(board_after, refutation_pv[:5])
+
+    best_clause = ""
+    if best_move and best_move in board_before.legal_moves:
+        best_san = board_before.san(best_move)
+        if best_move != played_move:
+            best_clause = f" Stockfish preferred {best_san} ({best_line}) to keep harmonious development and central control."
+        else:
+            best_clause = f" This matches Stockfish's top strategic plan, continuing {cont_line or best_line}."
+    elif cont_line:
+        best_clause = f" Typical engine continuation runs {cont_line}."
+
+    return (
+        f"{played_san} is the first move leaving known book theory in {opening_label}. "
+        f"From here, focus on completing minor-piece development, fighting for central squares, and getting the king safely castled.{best_clause}"
+    )

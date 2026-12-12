@@ -1,19 +1,27 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import threading
 from contextlib import asynccontextmanager
+from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
 from chesscom import fetch_recent_chesscom_games
-from config import GEMINI_MODEL, get_default_depth, get_gemini_api_key
+from config import GEMINI_MODEL, get_default_depth, get_gemini_api_key, get_lichess_token
 from eco import eco_book
 from engine import (
+    AnalysisCancelledError,
     analyze_branch_move,
     analyze_game_tree,
     analyze_single_position,
+    parse_pgn_repertoire,
     stockfish_manager,
 )
+from explorer import fetch_opening_explorer
 from gemini_service import explain_move
 from models import (
     AnalyzeBranchRequest,
@@ -24,8 +32,11 @@ from models import (
     ChessComGamesResponse,
     ExplainRequest,
     ExplainResponse,
+    ExplorerResponse,
     HealthResponse,
     MoveNodePayload,
+    ParsePgnTreeRequest,
+    ParsePgnTreeResponse,
 )
 
 
@@ -64,6 +75,7 @@ def health() -> HealthResponse:
         default_depth=get_default_depth(),
         gemini_configured_in_env=bool(get_gemini_api_key()),
         gemini_model=GEMINI_MODEL,
+        lichess_token_configured=bool(get_lichess_token()),
     )
 
 
@@ -77,6 +89,83 @@ def api_analyze_game(req: AnalyzeGameRequest) -> AnalyzeGameResponse:
         raise HTTPException(status_code=500, detail=f"Stockfish binary not found: {exc}") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Engine analysis failed: {exc}") from exc
+
+
+@app.post("/api/analyze-game-stream")
+async def api_analyze_game_stream(req: AnalyzeGameRequest, request: Request) -> StreamingResponse:
+    effective_depth = req.depth or get_default_depth()
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, str | None]] = asyncio.Queue()
+    cancel_event = threading.Event()
+
+    def push_event(event_name: str, payload: str | None) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, (event_name, payload))
+
+    def worker() -> None:
+        try:
+            def on_progress(completed: int, total: int) -> None:
+                pct = 100 if total <= 0 else round((completed / total) * 100)
+                push_event(
+                    "progress",
+                    json.dumps(
+                        {
+                            "completed": completed,
+                            "total": total,
+                            "percent": min(100, max(0, pct)),
+                            "depth": effective_depth,
+                        }
+                    ),
+                )
+
+            result = analyze_game_tree(
+                pgn_text=req.pgn,
+                fen_text=req.fen,
+                depth=req.depth,
+                progress_cb=on_progress,
+                cancel_check=cancel_event.is_set,
+            )
+            push_event("complete", result.model_dump_json())
+        except AnalysisCancelledError:
+            push_event("cancelled", json.dumps({"detail": "Analysis cancelled."}))
+        except ValueError as exc:
+            push_event("error", json.dumps({"detail": str(exc)}))
+        except FileNotFoundError as exc:
+            push_event("error", json.dumps({"detail": f"Stockfish binary not found: {exc}"}))
+        except Exception as exc:
+            push_event("error", json.dumps({"detail": f"Engine analysis failed: {exc}"}))
+        finally:
+            push_event("done", None)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    async def event_generator():
+        try:
+            while True:
+                if await request.is_disconnected():
+                    cancel_event.set()
+                    break
+                try:
+                    event_name, data = await asyncio.wait_for(queue.get(), timeout=0.35)
+                except asyncio.TimeoutError:
+                    continue
+                if event_name == "done":
+                    break
+                yield f"event: {event_name}\ndata: {data or '{}'}\n\n"
+        except asyncio.CancelledError:
+            cancel_event.set()
+            raise
+        finally:
+            cancel_event.set()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/api/analyze-branch", response_model=MoveNodePayload)
@@ -133,3 +222,29 @@ async def api_chesscom_games(
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Failed to reach Chess.com API: {exc}") from exc
+
+
+@app.get("/api/explorer", response_model=ExplorerResponse)
+async def api_explorer(
+    fen: str = Query(..., min_length=1),
+    db: Literal["lichess", "masters"] = Query(default="masters"),
+    x_lichess_token: str | None = Header(default=None, alias="X-Lichess-Token"),
+) -> ExplorerResponse:
+    try:
+        return await fetch_opening_explorer(fen=fen, db=db, header_token=x_lichess_token)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        msg = str(exc)
+        status = 429 if "rate limit" in msg.lower() else 502
+        raise HTTPException(status_code=status, detail=msg) from exc
+
+
+@app.post("/api/parse-pgn-tree", response_model=ParsePgnTreeResponse)
+def api_parse_pgn_tree(req: ParsePgnTreeRequest) -> ParsePgnTreeResponse:
+    try:
+        return parse_pgn_repertoire(req.pgn)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to parse PGN repertoire: {exc}") from exc

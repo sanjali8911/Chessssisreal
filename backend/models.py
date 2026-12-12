@@ -51,6 +51,7 @@ class MoveNodePayload(BaseModel):
     opening_name: str | None = None
     is_book: bool = False
     is_mainline: bool = True
+    is_first_out_of_book: bool = False
     short_explanation: str | None = None
 
 
@@ -74,6 +75,7 @@ class AnalyzeGameResponse(BaseModel):
     opening: OpeningPayload | None = None
     summary: GameSummaryPayload
     depth: int
+    first_out_of_book_id: str | None = None
 
 
 class AnalyzeBranchRequest(BaseModel):
@@ -110,6 +112,7 @@ class ExplainRequest(BaseModel):
     classification: Classification | None = None
     depth: int | None = Field(default=None, ge=8, le=26)
     opening_name: str | None = None
+    explain_mode: Literal["default", "opening_idea"] = "default"
 
 
 class RefutationStep(BaseModel):
@@ -171,3 +174,60 @@ class HealthResponse(BaseModel):
     default_depth: int
     gemini_configured_in_env: bool
     gemini_model: str
+    lichess_token_configured: bool = False
+
+
+class ExplorerOpening(BaseModel):
+    eco: str | None = None
+    name: str | None = None
+
+
+class ExplorerMove(BaseModel):
+    uci: str
+    san: str
+    white: int
+    draws: int
+    black: int
+    total: int
+    average_rating: int | None = None
+    opening: ExplorerOpening | None = None
+
+
+class ExplorerResponse(BaseModel):
+    fen: str
+    db: Literal["lichess", "masters"]
+    white: int
+    draws: int
+    black: int
+    total: int
+    opening: ExplorerOpening | None = None
+    moves: list[ExplorerMove] = Field(default_factory=list)
+    requires_token: bool = False
+    notice: str | None = None
+
+
+class DrillNodePayload(BaseModel):
+    id: str
+    parent_id: str | None = None
+    children: list[str] = Field(default_factory=list)
+    ply: int
+    move_number: int
+    mover_color: Literal["w", "b"] | None = None
+    side_to_move: Literal["w", "b"]
+    uci: str | None = None
+    san: str | None = None
+    from_sq: str | None = None
+    to_sq: str | None = None
+    fen: str
+
+
+class ParsePgnTreeRequest(BaseModel):
+    pgn: str
+
+
+class ParsePgnTreeResponse(BaseModel):
+    root_id: str
+    nodes: dict[str, DrillNodePayload]
+    headers: dict[str, str]
+    opening: OpeningPayload | None = None
+    total_lines: int

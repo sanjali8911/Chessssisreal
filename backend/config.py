@@ -102,3 +102,9 @@ def get_gemini_models() -> list[str]:
         if m not in models:
             models.append(m)
     return models
+
+
+def get_lichess_token(header_token: str | None = None) -> str:
+    if header_token and header_token.strip():
+        return header_token.strip()
+    return get_env_str("LICHESS_API_TOKEN", "")

@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
@@ -20,6 +21,7 @@ interface CoachBoxProps {
   explainError: string | null
   hasNextMove: boolean
   onClickExplain: () => void
+  onClickExplainOpeningIdea?: () => void
   onExitExplain: () => void
   onExplainStepChange: (nextStep: number) => void
   onClickBest: () => void
@@ -54,7 +56,7 @@ function getCoachHeadline(node: MoveNode, isRoot: boolean): string {
 
 function getCoachSummaryLine(node: MoveNode, isRoot: boolean): string {
   if (isRoot || !node.san) {
-    return 'Step through the game with Next, or drag any piece on the board to explore a custom branch.'
+    return 'Step through the game with Next, or drag any piece on the board to explore a branch.'
   }
   if (node.classification === 'Book') {
     return node.opening_name
@@ -84,6 +86,7 @@ export function CoachBox({
   explainError,
   hasNextMove,
   onClickExplain,
+  onClickExplainOpeningIdea,
   onExitExplain,
   onExplainStepChange,
   onClickBest,
@@ -101,18 +104,18 @@ export function CoachBox({
       explainStepIndex > 0 ? explainData.steps[explainStepIndex - 1] : null
 
     return (
-      <div className="bg-[#201a15]/85 backdrop-blur-xs border border-amber-500/45 rounded-xl p-3.5 shadow-lg space-y-3 shrink-0">
+      <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#4e7357]/45 rounded-xl p-3.5 space-y-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-amber-300" />
+            <div className="w-7 h-7 rounded-lg bg-[#4e7357]/15 border border-[#4e7357]/35 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[#4e7357] dark:text-[#86b48a]" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#3f5e47] dark:text-[#86b48a]">
                   Coach Explain Mode
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 font-mono">
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#efebe4] dark:bg-[#262320] text-[#6d655d] dark:text-[#9c948b] font-mono">
                   {explainData.cached
                     ? 'cached'
                     : explainData.fallback_used
@@ -120,7 +123,7 @@ export function CoachBox({
                       : explainData.model}
                 </span>
               </div>
-              <div className="text-[11px] text-stone-400 truncate">
+              <div className="text-[11px] text-[#6d655d] dark:text-[#9c948b] truncate tabular-nums">
                 {explainData.line_label} · Eval {explainData.eval_before_text} → {explainData.eval_after_text}
               </div>
             </div>
@@ -129,30 +132,30 @@ export function CoachBox({
           <button
             type="button"
             onClick={onExitExplain}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer shrink-0"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] text-xs font-medium transition cursor-pointer shrink-0"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             Got it!
           </button>
         </div>
 
-        {/* Written Gemini / Coach explanation */}
         {explainData.fallback_used && explainData.fallback_reason && (
-          <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-md px-2.5 py-1.5">
+          <div className="text-[11px] text-[#7f5c39] dark:text-[#c49c73] bg-[#a67c52]/10 border border-[#a67c52]/25 rounded-lg px-2.5 py-1.5">
             {explainData.fallback_reason}
           </div>
         )}
-        <div className="text-sm leading-relaxed text-stone-100 bg-stone-900/65 border border-stone-800 rounded-lg p-3">
+
+        <div className="text-xs sm:text-[13px] leading-relaxed text-[#231f1c] dark:text-[#ebe6df] bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg p-3 whitespace-pre-line">
           {explainData.explanation}
         </div>
 
         {/* Refutation / Engine Line Stepper */}
         {totalSteps > 0 && (
-          <div className="bg-stone-900/80 border border-stone-800 rounded-lg p-2.5 space-y-2">
+          <div className="bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-stone-300">
+              <span className="text-[11px] font-medium text-[#6d655d] dark:text-[#9c948b] tabular-nums">
                 {explainData.line_label}:{' '}
-                <span className="text-amber-300 font-mono">
+                <span className="text-[#231f1c] dark:text-[#ebe6df] font-mono">
                   {activeStep
                     ? `Step ${explainStepIndex}/${totalSteps} (${activeStep.move_number}${
                         activeStep.turn === 'w' ? '.' : '...'
@@ -165,7 +168,7 @@ export function CoachBox({
                   type="button"
                   onClick={() => onExplainStepChange(Math.max(0, explainStepIndex - 1))}
                   disabled={explainStepIndex <= 0}
-                  className="p-1.5 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-200 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+                  className="p-1.5 rounded-md bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] text-[#231f1c] dark:text-[#d8d2ca] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
                   title="Previous refutation move"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -176,7 +179,7 @@ export function CoachBox({
                     onExplainStepChange(Math.min(totalSteps, explainStepIndex + 1))
                   }
                   disabled={explainStepIndex >= totalSteps}
-                  className="p-1.5 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-200 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+                  className="p-1.5 rounded-md bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] text-[#231f1c] dark:text-[#d8d2ca] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
                   title="Next refutation move"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -184,7 +187,7 @@ export function CoachBox({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1 tabular-nums">
               {explainData.steps.map((st, idx) => {
                 const stepNum = idx + 1
                 const isSelected = stepNum === explainStepIndex
@@ -195,8 +198,8 @@ export function CoachBox({
                     onClick={() => onExplainStepChange(stepNum)}
                     className={`px-1.5 py-0.5 rounded text-xs font-mono transition cursor-pointer ${
                       isSelected
-                        ? 'bg-amber-500 text-stone-950 font-bold'
-                        : 'bg-stone-800/90 text-stone-300 hover:bg-stone-700'
+                        ? 'bg-[#4e7357] text-[#f4f6f4] font-semibold'
+                        : 'bg-[#efebe4] dark:bg-[#262320] text-[#231f1c] dark:text-[#d8d2ca] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28]'
                     }`}
                   >
                     {st.turn === 'w' || idx === 0
@@ -215,17 +218,17 @@ export function CoachBox({
 
   // Normal Coach Mode
   return (
-    <div className="bg-[#1e1814]/82 backdrop-blur-xs border border-stone-700/55 rounded-xl p-3.5 space-y-3 shrink-0 shadow-md">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl p-3.5 space-y-2.5 shrink-0">
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
           {clsMeta ? (
             <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black shrink-0 shadow ${clsMeta.badgeBg} ${clsMeta.badgeText}`}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${clsMeta.badgeBg} ${clsMeta.badgeText}`}
             >
               {clsMeta.symbol}
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-lg bg-stone-800 border border-stone-700 flex items-center justify-center text-sm font-bold text-stone-300 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#efebe4] dark:bg-[#262320] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] flex items-center justify-center text-sm font-bold text-[#231f1c] dark:text-[#ebe6df] shrink-0">
               ♞
             </div>
           )}
@@ -233,38 +236,56 @@ export function CoachBox({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2
-                className={`text-sm font-bold leading-snug ${
-                  clsMeta ? clsMeta.textColor : 'text-stone-100'
+                className={`text-sm font-semibold leading-snug tabular-nums ${
+                  clsMeta ? clsMeta.textColor : 'text-[#231f1c] dark:text-[#ebe6df]'
                 }`}
               >
                 {getCoachHeadline(activeNode, isRoot)}
               </h2>
+              {activeNode.is_first_out_of_book && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#6688a8]/15 text-[#476887] dark:text-[#88a8c7] border border-[#6688a8]/30">
+                  <BookOpen className="w-2.5 h-2.5" />
+                  First Out of Book
+                </span>
+              )}
               {!activeNode.is_mainline && !isRoot && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#a67c52]/15 text-[#7f5c39] dark:text-[#c49c73] border border-[#a67c52]/30">
                   <GitBranch className="w-2.5 h-2.5" />
                   Branch
                 </span>
               )}
             </div>
-            <p className="text-xs text-stone-300 mt-0.5 leading-relaxed">
+            <p className="text-xs text-[#6d655d] dark:text-[#9c948b] mt-0.5 leading-relaxed tabular-nums">
               {getCoachSummaryLine(activeNode, isRoot)}
             </p>
           </div>
         </div>
 
-        <div className="px-2.5 py-1 rounded-md bg-stone-900 border border-stone-700/90 text-xs font-mono font-bold text-stone-100 shrink-0">
+        <div className="px-2.5 py-1 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-mono font-semibold text-[#231f1c] dark:text-[#ebe6df] shrink-0 tabular-nums">
           {evalLabel}
         </div>
       </div>
 
       {!isRoot && activeNode.short_explanation && (
-        <div className="text-xs leading-relaxed text-stone-200 bg-stone-900/65 border border-stone-800/90 rounded-lg px-3 py-2">
+        <div className="text-xs leading-relaxed text-[#231f1c] dark:text-[#d8d2ca] bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg px-3 py-2">
           {activeNode.short_explanation}
         </div>
       )}
 
+      {!isRoot && activeNode.is_first_out_of_book && onClickExplainOpeningIdea && (
+        <button
+          type="button"
+          onClick={onClickExplainOpeningIdea}
+          disabled={isExplaining}
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6688a8]/12 hover:bg-[#6688a8]/20 border border-[#6688a8]/30 text-[#476887] dark:text-[#88a8c7] font-medium text-xs transition disabled:opacity-45 cursor-pointer"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          Explain Opening Idea (Out-of-Book Plan)
+        </button>
+      )}
+
       {explainError && (
-        <div className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-lg px-2.5 py-2">
+        <div className="text-xs text-[#904141] dark:text-[#cf7c7c] bg-[#b85c5c]/10 border border-[#b85c5c]/30 rounded-lg px-2.5 py-2">
           {explainError}
         </div>
       )}
@@ -274,7 +295,7 @@ export function CoachBox({
           type="button"
           onClick={onClickExplain}
           disabled={isRoot || isExplaining}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-sm"
+          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
         >
           {isExplaining ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -288,9 +309,9 @@ export function CoachBox({
           type="button"
           onClick={onClickBest}
           disabled={!activeNode.best_move_uci}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-100 font-semibold text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
         >
-          <Lightbulb className="w-3.5 h-3.5 text-emerald-400" />
+          <Lightbulb className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
           Best
         </button>
 
@@ -298,7 +319,7 @@ export function CoachBox({
           type="button"
           onClick={onClickNext}
           disabled={!hasNextMove}
-          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-100 font-semibold text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] font-medium text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
         >
           Next
           <ArrowRight className="w-3.5 h-3.5" />

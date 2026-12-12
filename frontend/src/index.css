@@ -3,46 +3,75 @@
 @import "chessground/assets/chessground.brown.css";
 @import "chessground/assets/chessground.cburnett.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 }
 
-/* Dark espresso-walnut horizontal wood grain page background */
-.bg-wood-dark {
-  background-color: #27201a;
-  background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(120, 88, 58, 0.14) 0%, rgba(18, 14, 11, 0.45) 75%),
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 232, 204, 0.018) 0px,
-      rgba(255, 232, 204, 0.018) 2px,
-      transparent 2px,
-      transparent 7px,
-      rgba(0, 0, 0, 0.06) 7px,
-      rgba(0, 0, 0, 0.06) 10px
-    ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='220' viewBox='0 0 360 220'%3E%3Crect width='360' height='220' fill='%2328211b'/%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M0 10 Q90 6 180 12 T360 10' stroke='%231d1712' stroke-width='2.4' opacity='0.55'/%3E%3Cpath d='M0 24 Q110 28 220 21 T360 25' stroke='%23362c24' stroke-width='1.5' opacity='0.45'/%3E%3Cpath d='M0 40 Q85 36 170 43 T360 39' stroke='%231a1410' stroke-width='2.1' opacity='0.6'/%3E%3Cpath d='M0 57 Q130 62 240 54 T360 58' stroke='%23392f26' stroke-width='1.4' opacity='0.42'/%3E%3Cpath d='M0 73 Q95 69 195 75 T360 72' stroke='%231c1612' stroke-width='2.6' opacity='0.52'/%3E%3Cpath d='M0 91 Q120 96 250 88 T360 92' stroke='%23352b23' stroke-width='1.3' opacity='0.45'/%3E%3Cpath d='M0 108 Q80 104 175 111 T360 107' stroke='%2319130f' stroke-width='2.2' opacity='0.58'/%3E%3Cpath d='M0 126 Q140 131 260 123 T360 127' stroke='%233a2f27' stroke-width='1.5' opacity='0.4'/%3E%3Cpath d='M0 144 Q100 139 200 147 T360 143' stroke='%231d1712' stroke-width='2.3' opacity='0.55'/%3E%3Cpath d='M0 163 Q115 168 230 160 T360 164' stroke='%23352b23' stroke-width='1.4' opacity='0.45'/%3E%3Cpath d='M0 181 Q90 176 185 184 T360 180' stroke='%231b1511' stroke-width='2.5' opacity='0.56'/%3E%3Cpath d='M0 199 Q125 204 245 196 T360 200' stroke='%23382e25' stroke-width='1.4' opacity='0.44'/%3E%3Cpath d='M0 212 Q105 209 210 215 T360 212' stroke='%2318120e' stroke-width='1.8' opacity='0.5'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: cover, auto, 360px 220px;
-  background-attachment: fixed;
+/* Flat matte warm charcoal background (Dark Mode) */
+.dark .app-canvas {
+  background-color: #141312;
+  background-image: none;
 }
 
-/* Custom subtle dark scrollbars */
+/* Warm alabaster background (Light Mode) */
+html:not(.dark) .app-canvas {
+  background-color: #f5f2ed;
+  background-image: none;
+}
+
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
-::-webkit-scrollbar-track {
-  background: rgba(24, 19, 15, 0.7);
+.dark ::-webkit-scrollbar-track {
+  background: #141312;
 }
-::-webkit-scrollbar-thumb {
-  background: #463b32;
+.dark ::-webkit-scrollbar-thumb {
+  background: #2f2b27;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #5b4d41;
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #403a34;
+}
+html:not(.dark) ::-webkit-scrollbar-track {
+  background: #ede9e2;
+}
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: #cec7bc;
+  border-radius: 9999px;
+}
+html:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: #b5aca0;
 }
 
-/* Natural Maple & Walnut Wood-Grain Chessground Board */
+/* ================= BOARD THEMES ================= */
+.board-wood3 cg-board {
+  background-color: #c89d6c;
+  background-image: url('/themes/board/wood3.jpg');
+  background-size: 100% 100%;
+}
+
+.board-wood cg-board {
+  background-color: #c89d6c;
+  background-image: url('/themes/board/wood.jpg');
+  background-size: 100% 100%;
+}
+
+.board-wood2 cg-board {
+  background-color: #c89d6c;
+  background-image: url('/themes/board/wood2.jpg');
+  background-size: 100% 100%;
+}
+
+.board-wood4 cg-board {
+  background-color: #c89d6c;
+  background-image: url('/themes/board/wood4.jpg');
+  background-size: 100% 100%;
+}
+
 .board-walnut cg-board {
   background-color: #d3b48c;
   background-image:
@@ -56,75 +85,138 @@
   background-size: 220px 220px, 25% 25%;
 }
 
-.board-walnut .orientation-white .ranks :nth-child(odd),
-.board-walnut .orientation-white .files :nth-child(even),
-.board-walnut .orientation-black .ranks :nth-child(even),
-.board-walnut .orientation-black .files :nth-child(odd) {
-  color: #59351a;
+.board-custom cg-board {
+  background-color: #c89d6c;
+  background-image:
+    url('/custom-theme/board.png'),
+    url('/custom-theme/board.jpg'),
+    url('/themes/board/wood3.jpg');
+  background-size: 100% 100%;
+}
+
+/* Shared board coordinate & square highlight styling */
+.board-themed .orientation-white .ranks :nth-child(odd),
+.board-themed .orientation-white .files :nth-child(even),
+.board-themed .orientation-black .ranks :nth-child(even),
+.board-themed .orientation-black .files :nth-child(odd) {
+  color: #4b2d15;
   font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 240, 215, 0.35);
 }
 
-.board-walnut .orientation-white .ranks :nth-child(even),
-.board-walnut .orientation-white .files :nth-child(odd),
-.board-walnut .orientation-black .ranks :nth-child(odd),
-.board-walnut .orientation-black .files :nth-child(even) {
-  color: #ebd4b5;
+.board-themed .orientation-white .ranks :nth-child(even),
+.board-themed .orientation-white .files :nth-child(odd),
+.board-themed .orientation-black .ranks :nth-child(odd),
+.board-themed .orientation-black .files :nth-child(even) {
+  color: #f3dfc1;
   font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-/* Wood-textured Neo-Staunton Chess Pieces */
-.cg-wrap piece.pawn.white {
-  background-image: url('./assets/pieces/wP.svg');
-}
-.cg-wrap piece.knight.white {
-  background-image: url('./assets/pieces/wN.svg');
-}
-.cg-wrap piece.bishop.white {
-  background-image: url('./assets/pieces/wB.svg');
-}
-.cg-wrap piece.rook.white {
-  background-image: url('./assets/pieces/wR.svg');
-}
-.cg-wrap piece.queen.white {
-  background-image: url('./assets/pieces/wQ.svg');
-}
-.cg-wrap piece.king.white {
-  background-image: url('./assets/pieces/wK.svg');
-}
-.cg-wrap piece.pawn.black {
-  background-image: url('./assets/pieces/bP.svg');
-}
-.cg-wrap piece.knight.black {
-  background-image: url('./assets/pieces/bN.svg');
-}
-.cg-wrap piece.bishop.black {
-  background-image: url('./assets/pieces/bB.svg');
-}
-.cg-wrap piece.rook.black {
-  background-image: url('./assets/pieces/bR.svg');
-}
-.cg-wrap piece.queen.black {
-  background-image: url('./assets/pieces/bQ.svg');
-}
-.cg-wrap piece.king.black {
-  background-image: url('./assets/pieces/bK.svg');
+.board-themed cg-board square.last-move {
+  background-color: rgba(205, 170, 55, 0.55);
 }
 
-.board-walnut cg-board square.last-move {
-  background-color: rgba(245, 196, 65, 0.36);
+.board-themed cg-board square.selected {
+  background-color: rgba(235, 168, 52, 0.5);
 }
 
-.board-walnut cg-board square.selected {
-  background-color: rgba(235, 168, 52, 0.45);
+.board-themed cg-board square.move-dest {
+  background: radial-gradient(rgba(25, 20, 15, 0.34) 21%, transparent 23%);
 }
 
-.board-walnut cg-board square.move-dest {
-  background: radial-gradient(rgba(25, 20, 15, 0.32) 21%, transparent 23%);
+.board-themed cg-board square.oc.move-dest {
+  background: radial-gradient(transparent 0%, transparent 78%, rgba(25, 20, 15, 0.36) 80%);
 }
 
-.board-walnut cg-board square.oc.move-dest {
-  background: radial-gradient(transparent 0%, transparent 78%, rgba(25, 20, 15, 0.34) 80%);
+/* ================= PIECE SETS ================= */
+.piece-wood-tint .cg-wrap piece {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.42)) sepia(0.08) saturate(1.06);
 }
+
+/* Staunty (Lichess) */
+.piece-staunty .cg-wrap piece.pawn.white { background-image: url('/themes/piece/staunty/wP.svg'); }
+.piece-staunty .cg-wrap piece.knight.white { background-image: url('/themes/piece/staunty/wN.svg'); }
+.piece-staunty .cg-wrap piece.bishop.white { background-image: url('/themes/piece/staunty/wB.svg'); }
+.piece-staunty .cg-wrap piece.rook.white { background-image: url('/themes/piece/staunty/wR.svg'); }
+.piece-staunty .cg-wrap piece.queen.white { background-image: url('/themes/piece/staunty/wQ.svg'); }
+.piece-staunty .cg-wrap piece.king.white { background-image: url('/themes/piece/staunty/wK.svg'); }
+.piece-staunty .cg-wrap piece.pawn.black { background-image: url('/themes/piece/staunty/bP.svg'); }
+.piece-staunty .cg-wrap piece.knight.black { background-image: url('/themes/piece/staunty/bN.svg'); }
+.piece-staunty .cg-wrap piece.bishop.black { background-image: url('/themes/piece/staunty/bB.svg'); }
+.piece-staunty .cg-wrap piece.rook.black { background-image: url('/themes/piece/staunty/bR.svg'); }
+.piece-staunty .cg-wrap piece.queen.black { background-image: url('/themes/piece/staunty/bQ.svg'); }
+.piece-staunty .cg-wrap piece.king.black { background-image: url('/themes/piece/staunty/bK.svg'); }
+
+/* Wood-textured Neo-Staunton (Bundled SVG set) */
+.piece-wood-staunton .cg-wrap piece.pawn.white { background-image: url('./assets/pieces/wP.svg'); }
+.piece-wood-staunton .cg-wrap piece.knight.white { background-image: url('./assets/pieces/wN.svg'); }
+.piece-wood-staunton .cg-wrap piece.bishop.white { background-image: url('./assets/pieces/wB.svg'); }
+.piece-wood-staunton .cg-wrap piece.rook.white { background-image: url('./assets/pieces/wR.svg'); }
+.piece-wood-staunton .cg-wrap piece.queen.white { background-image: url('./assets/pieces/wQ.svg'); }
+.piece-wood-staunton .cg-wrap piece.king.white { background-image: url('./assets/pieces/wK.svg'); }
+.piece-wood-staunton .cg-wrap piece.pawn.black { background-image: url('./assets/pieces/bP.svg'); }
+.piece-wood-staunton .cg-wrap piece.knight.black { background-image: url('./assets/pieces/bN.svg'); }
+.piece-wood-staunton .cg-wrap piece.bishop.black { background-image: url('./assets/pieces/bB.svg'); }
+.piece-wood-staunton .cg-wrap piece.rook.black { background-image: url('./assets/pieces/bR.svg'); }
+.piece-wood-staunton .cg-wrap piece.queen.black { background-image: url('./assets/pieces/bQ.svg'); }
+.piece-wood-staunton .cg-wrap piece.king.black { background-image: url('./assets/pieces/bK.svg'); }
+
+/* Maestro (Lichess) */
+.piece-maestro .cg-wrap piece.pawn.white { background-image: url('/themes/piece/maestro/wP.svg'); }
+.piece-maestro .cg-wrap piece.knight.white { background-image: url('/themes/piece/maestro/wN.svg'); }
+.piece-maestro .cg-wrap piece.bishop.white { background-image: url('/themes/piece/maestro/wB.svg'); }
+.piece-maestro .cg-wrap piece.rook.white { background-image: url('/themes/piece/maestro/wR.svg'); }
+.piece-maestro .cg-wrap piece.queen.white { background-image: url('/themes/piece/maestro/wQ.svg'); }
+.piece-maestro .cg-wrap piece.king.white { background-image: url('/themes/piece/maestro/wK.svg'); }
+.piece-maestro .cg-wrap piece.pawn.black { background-image: url('/themes/piece/maestro/bP.svg'); }
+.piece-maestro .cg-wrap piece.knight.black { background-image: url('/themes/piece/maestro/bN.svg'); }
+.piece-maestro .cg-wrap piece.bishop.black { background-image: url('/themes/piece/maestro/bB.svg'); }
+.piece-maestro .cg-wrap piece.rook.black { background-image: url('/themes/piece/maestro/bR.svg'); }
+.piece-maestro .cg-wrap piece.queen.black { background-image: url('/themes/piece/maestro/bQ.svg'); }
+.piece-maestro .cg-wrap piece.king.black { background-image: url('/themes/piece/maestro/bK.svg'); }
+
+/* CBurnett (Lichess) */
+.piece-cburnett .cg-wrap piece.pawn.white { background-image: url('/themes/piece/cburnett/wP.svg'); }
+.piece-cburnett .cg-wrap piece.knight.white { background-image: url('/themes/piece/cburnett/wN.svg'); }
+.piece-cburnett .cg-wrap piece.bishop.white { background-image: url('/themes/piece/cburnett/wB.svg'); }
+.piece-cburnett .cg-wrap piece.rook.white { background-image: url('/themes/piece/cburnett/wR.svg'); }
+.piece-cburnett .cg-wrap piece.queen.white { background-image: url('/themes/piece/cburnett/wQ.svg'); }
+.piece-cburnett .cg-wrap piece.king.white { background-image: url('/themes/piece/cburnett/wK.svg'); }
+.piece-cburnett .cg-wrap piece.pawn.black { background-image: url('/themes/piece/cburnett/bP.svg'); }
+.piece-cburnett .cg-wrap piece.knight.black { background-image: url('/themes/piece/cburnett/bN.svg'); }
+.piece-cburnett .cg-wrap piece.bishop.black { background-image: url('/themes/piece/cburnett/bB.svg'); }
+.piece-cburnett .cg-wrap piece.rook.black { background-image: url('/themes/piece/cburnett/bR.svg'); }
+.piece-cburnett .cg-wrap piece.queen.black { background-image: url('/themes/piece/cburnett/bQ.svg'); }
+.piece-cburnett .cg-wrap piece.king.black { background-image: url('/themes/piece/cburnett/bK.svg'); }
+
+/* Merida (Lichess) */
+.piece-merida .cg-wrap piece.pawn.white { background-image: url('/themes/piece/merida/wP.svg'); }
+.piece-merida .cg-wrap piece.knight.white { background-image: url('/themes/piece/merida/wN.svg'); }
+.piece-merida .cg-wrap piece.bishop.white { background-image: url('/themes/piece/merida/wB.svg'); }
+.piece-merida .cg-wrap piece.rook.white { background-image: url('/themes/piece/merida/wR.svg'); }
+.piece-merida .cg-wrap piece.queen.white { background-image: url('/themes/piece/merida/wQ.svg'); }
+.piece-merida .cg-wrap piece.king.white { background-image: url('/themes/piece/merida/wK.svg'); }
+.piece-merida .cg-wrap piece.pawn.black { background-image: url('/themes/piece/merida/bP.svg'); }
+.piece-merida .cg-wrap piece.knight.black { background-image: url('/themes/piece/merida/bN.svg'); }
+.piece-merida .cg-wrap piece.bishop.black { background-image: url('/themes/piece/merida/bB.svg'); }
+.piece-merida .cg-wrap piece.rook.black { background-image: url('/themes/piece/merida/bR.svg'); }
+.piece-merida .cg-wrap piece.queen.black { background-image: url('/themes/piece/merida/bQ.svg'); }
+.piece-merida .cg-wrap piece.king.black { background-image: url('/themes/piece/merida/bK.svg'); }
+
+/* Custom Theme (/custom-theme/*.png or *.svg with staunty fallback) */
+.piece-custom .cg-wrap piece.pawn.white { background-image: url('/custom-theme/wP.png'), url('/custom-theme/wP.svg'), url('/themes/piece/staunty/wP.svg'); }
+.piece-custom .cg-wrap piece.knight.white { background-image: url('/custom-theme/wN.png'), url('/custom-theme/wN.svg'), url('/themes/piece/staunty/wN.svg'); }
+.piece-custom .cg-wrap piece.bishop.white { background-image: url('/custom-theme/wB.png'), url('/custom-theme/wB.svg'), url('/themes/piece/staunty/wB.svg'); }
+.piece-custom .cg-wrap piece.rook.white { background-image: url('/custom-theme/wR.png'), url('/custom-theme/wR.svg'), url('/themes/piece/staunty/wR.svg'); }
+.piece-custom .cg-wrap piece.queen.white { background-image: url('/custom-theme/wQ.png'), url('/custom-theme/wQ.svg'), url('/themes/piece/staunty/wQ.svg'); }
+.piece-custom .cg-wrap piece.king.white { background-image: url('/custom-theme/wK.png'), url('/custom-theme/wK.svg'), url('/themes/piece/staunty/wK.svg'); }
+.piece-custom .cg-wrap piece.pawn.black { background-image: url('/custom-theme/bP.png'), url('/custom-theme/bP.svg'), url('/themes/piece/staunty/bP.svg'); }
+.piece-custom .cg-wrap piece.knight.black { background-image: url('/custom-theme/bN.png'), url('/custom-theme/bN.svg'), url('/themes/piece/staunty/bN.svg'); }
+.piece-custom .cg-wrap piece.bishop.black { background-image: url('/custom-theme/bB.png'), url('/custom-theme/bB.svg'), url('/themes/piece/staunty/bB.svg'); }
+.piece-custom .cg-wrap piece.rook.black { background-image: url('/custom-theme/bR.png'), url('/custom-theme/bR.svg'), url('/themes/piece/staunty/bR.svg'); }
+.piece-custom .cg-wrap piece.queen.black { background-image: url('/custom-theme/bQ.png'), url('/custom-theme/bQ.svg'), url('/themes/piece/staunty/bQ.svg'); }
+.piece-custom .cg-wrap piece.king.black { background-image: url('/custom-theme/bK.png'), url('/custom-theme/bK.svg'), url('/themes/piece/staunty/bK.svg'); }
 
 /* Ensure chessground fills container cleanly */
 .cg-wrap {

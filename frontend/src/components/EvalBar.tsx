@@ -17,7 +17,7 @@ export function EvalBar({ evalCp, evalMate, orientation, isAnalyzing }: EvalBarP
   // If orientation is black, White's fill is at the top (height = whitePct%).
   return (
     <div
-      className="relative w-8 shrink-0 rounded-lg overflow-hidden border border-stone-700/80 bg-[#25211d] shadow-inner select-none flex flex-col"
+      className="relative w-7 shrink-0 rounded-lg overflow-hidden border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] bg-[#231f1c] select-none flex flex-col"
       title={`Evaluation: ${label}`}
     >
       {orientation === 'white' ? (
@@ -46,14 +46,14 @@ export function EvalBar({ evalCp, evalMate, orientation, isAnalyzing }: EvalBarP
 
       {/* Eval score badge */}
       <span
-        className={`absolute left-0 right-0 text-center text-[10px] font-bold tracking-tight px-0.5 leading-none ${
+        className={`absolute left-0 right-0 text-center text-[10px] font-semibold tabular-nums tracking-tight px-0.5 leading-none ${
           whiteAhead
             ? orientation === 'white'
-              ? 'bottom-1.5 text-stone-900'
-              : 'top-1.5 text-stone-900'
+              ? 'bottom-1.5 text-[#231f1c]'
+              : 'top-1.5 text-[#231f1c]'
             : orientation === 'white'
-              ? 'top-1.5 text-stone-100'
-              : 'bottom-1.5 text-stone-100'
+              ? 'top-1.5 text-[#ebe6df]'
+              : 'bottom-1.5 text-[#ebe6df]'
         }`}
       >
         {isAnalyzing ? '···' : label}

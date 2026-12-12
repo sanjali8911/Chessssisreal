@@ -38,14 +38,22 @@ function MoveChip({
       ref={ref}
       type="button"
       onClick={() => onSelect(node.id)}
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium transition cursor-pointer ${
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-medium transition cursor-pointer tabular-nums ${
         isActive
-          ? 'bg-amber-500/25 text-amber-200 ring-1 ring-amber-400/70'
-          : 'text-stone-200 hover:bg-stone-800/90'
+          ? 'bg-[#4e7357]/20 text-[#231f1c] dark:text-[#ebe6df] ring-1 ring-[#4e7357]/70'
+          : 'text-[#231f1c] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320]'
       }`}
     >
-      {prefix && <span className="text-stone-500 font-mono text-[11px]">{prefix}</span>}
+      {prefix && <span className="text-[#8c8379] font-mono text-[11px]">{prefix}</span>}
       <span className="font-semibold tracking-tight">{node.san}</span>
+      {node.is_first_out_of_book && (
+        <span
+          title="First out-of-book move"
+          className="px-1 py-0.2 rounded bg-[#6688a8]/15 text-[#476887] dark:text-[#88a8c7] border border-[#6688a8]/30 text-[9px] font-semibold uppercase tracking-tight"
+        >
+          OOB
+        </span>
+      )}
       {meta && showSymbol && (
         <span
           className={`inline-flex items-center justify-center px-1 min-w-[16px] h-4 rounded-full text-[9px] font-black leading-none ${meta.badgeBg} ${meta.badgeText}`}
@@ -90,12 +98,12 @@ function VariationLine({
 
   return (
     <div
-      className={`my-1 ml-2 pl-2.5 border-l-2 border-amber-500/35 bg-stone-900/45 rounded-r-md py-1 pr-1.5 space-y-1 ${
-        depth > 0 ? 'border-sky-500/35' : ''
+      className={`my-1 ml-2 pl-2.5 border-l-2 border-[#4e7357]/45 bg-[#f5f2ed] dark:bg-[#141312] rounded-r-md py-1 pr-1.5 space-y-1 ${
+        depth > 0 ? 'border-[#6688a8]/45' : ''
       }`}
     >
       <div className="flex flex-wrap items-center gap-1 leading-relaxed">
-        <GitBranch className="w-3 h-3 text-amber-400/80 mr-0.5 shrink-0" />
+        <GitBranch className="w-3 h-3 text-[#4e7357] dark:text-[#6a996e] mr-0.5 shrink-0" />
         {items.map(({ node }, idx) => {
           const needsMoveNum = node.mover_color === 'w' || idx === 0
           const prefix = needsMoveNum
@@ -183,25 +191,25 @@ export function MoveTree({ rootId, nodes, activeNodeId, onSelectNode }: MoveTree
   }
 
   return (
-    <div className="bg-[#1e1814]/82 backdrop-blur-xs border border-stone-700/55 rounded-xl flex flex-col min-h-0 flex-1 overflow-hidden shadow-md">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-stone-800/90 shrink-0">
-        <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+    <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-xl flex flex-col min-h-0 flex-1 overflow-hidden">
+      <div className="flex items-center justify-between px-3 py-2 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] shrink-0">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#6d655d] dark:text-[#9c948b]">
           Move List & Variations
         </span>
         <button
           type="button"
           onClick={() => onSelectNode(rootId)}
-          className={`text-[11px] px-2 py-0.5 rounded border transition cursor-pointer ${
+          className={`text-[11px] px-2 py-0.5 rounded-md border transition cursor-pointer ${
             activeNodeId === rootId
-              ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-              : 'bg-stone-900/70 border-stone-700 text-stone-400 hover:text-stone-200'
+              ? 'bg-[#4e7357] border-[#4e7357] text-[#f4f6f4]'
+              : 'bg-[#efebe4] dark:bg-[#262320] border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df]'
           }`}
         >
           Start
         </button>
       </div>
 
-      <div className="overflow-y-auto p-2.5 space-y-1 flex-1 min-h-[160px]">
+      <div className="overflow-y-auto p-2.5 space-y-1 flex-1 min-h-[150px]">
         {rootVariations.length > 0 && (
           <div className="mb-2">
             {rootVariations.map((varId) => (
@@ -223,8 +231,8 @@ export function MoveTree({ rootId, nodes, activeNodeId, onSelectNode }: MoveTree
         ) : (
           rows.map((row) => (
             <div key={`${row.moveNumber}-${row.white?.id || row.black?.id}`} className="space-y-0.5">
-              <div className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-stone-800/40">
-                <span className="text-[11px] font-mono text-stone-500 select-none">
+              <div className="grid grid-cols-[36px_1fr_1fr] items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-[#f5f2ed] dark:hover:bg-[#262320]/60 tabular-nums">
+                <span className="text-[11px] font-mono text-[#8c8379] dark:text-[#7c746c] select-none">
                   {row.moveNumber}.
                 </span>
                 <div>

@@ -14,7 +14,7 @@ import {
   GitBranch,
   Lightbulb,
 } from 'lucide-react'
-import { CLASSIFICATION_META, type Classification } from '../types/chess'
+import { CLASSIFICATION_META, type BoardTheme, type Classification, type PieceTheme } from '../types/chess'
 import {
   getLegalDests,
   getMaterialSummary,
@@ -43,6 +43,10 @@ interface ChessBoardPanelProps {
   whitePlayer: PlayerInfo
   blackPlayer: PlayerInfo
   showBestArrow: boolean
+  boardTheme?: BoardTheme
+  pieceTheme?: PieceTheme
+  pieceWoodTint?: boolean
+  boardResetKey?: number
   onToggleBestArrow: () => void
   onUserMove: (uci: string) => void
   onFlipBoard: () => void
@@ -68,6 +72,10 @@ export function ChessBoardPanel({
   whitePlayer,
   blackPlayer,
   showBestArrow,
+  boardTheme = 'wood3',
+  pieceTheme = 'staunty',
+  pieceWoodTint = true,
+  boardResetKey = 0,
   onToggleBestArrow,
   onUserMove,
   onFlipBoard,
@@ -162,7 +170,7 @@ export function ChessBoardPanel({
         autoShapes: arrows,
       },
     })
-  }, [fen, orientation, turnColor, lastMove, isCheck, arrows, isExplainMode])
+  }, [fen, orientation, turnColor, lastMove, isCheck, arrows, isExplainMode, boardResetKey])
 
   const topPlayer = orientation === 'white' ? blackPlayer : whitePlayer
   const bottomPlayer = orientation === 'white' ? whitePlayer : blackPlayer
@@ -186,41 +194,45 @@ export function ChessBoardPanel({
 
     return (
       <div
-        className={`flex items-center justify-between px-3 py-2 rounded-lg bg-[#1e1814]/82 backdrop-blur-xs border ${
-          isTurn ? 'border-amber-500/45' : 'border-stone-700/55'
-        } ${isTop ? 'mb-2' : 'mt-2'}`}
+        className={`flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#ffffff] dark:bg-[#1c1a18] border ${
+          isTurn
+            ? 'border-[#4e7357]/60'
+            : 'border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)]'
+        } ${isTop ? 'mb-1.5' : 'mt-1.5'}`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold border ${
+            className={`w-5 h-5 rounded flex items-center justify-center text-[11px] font-bold border ${
               isWhite
-                ? 'bg-stone-100 text-stone-900 border-stone-300'
-                : 'bg-stone-800 text-stone-100 border-stone-600'
+                ? 'bg-[#f5f2ed] text-[#231f1c] border-[#d6cfc4]'
+                : 'bg-[#262320] text-[#ebe6df] border-[#423d37]'
             }`}
           >
             {isWhite ? '♔' : '♚'}
           </div>
-          <span className="font-semibold text-sm text-stone-100 truncate">
+          <span className="font-medium text-xs sm:text-sm text-[#231f1c] dark:text-[#ebe6df] truncate">
             {player.name}
           </span>
           {player.rating && (
-            <span className="text-xs text-stone-400 font-mono">({player.rating})</span>
+            <span className="text-xs text-[#6d655d] dark:text-[#9c948b] font-mono tabular-nums">
+              ({player.rating})
+            </span>
           )}
           {isTurn && (
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-[#4e7357] dark:bg-[#6a996e] shrink-0" />
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 text-stone-400 text-sm">
+        <div className="flex items-center gap-1.5 text-[#6d655d] dark:text-[#9c948b] text-sm">
           <span className="tracking-[-0.15em] leading-none">
             {captured.map((pt, i) => (
-              <span key={`${pt}-${i}`} className={isWhite ? 'text-stone-400' : 'text-stone-300'}>
+              <span key={`${pt}-${i}`}>
                 {PIECE_GLYPHS[pt]}
               </span>
             ))}
           </span>
           {lead > 0 && (
-            <span className="ml-1 text-xs font-semibold text-stone-300 bg-stone-800 px-1.5 py-0.5 rounded">
+            <span className="ml-1 text-[11px] font-medium tabular-nums text-[#231f1c] dark:text-[#d8d2ca] bg-[#efebe4] dark:bg-[#262320] px-1.5 py-0.5 rounded">
               +{lead}
             </span>
           )}
@@ -230,11 +242,15 @@ export function ChessBoardPanel({
   }
 
   return (
-    <div className="flex flex-col w-full max-w-[600px] mx-auto">
+    <div className="flex flex-col w-full max-w-[590px]">
       {renderPlayerBar(topPlayer, topIsWhite, true)}
 
       {/* Board wrapper */}
-      <div className="relative aspect-square w-full board-walnut rounded-lg overflow-hidden shadow-2xl ring-1 ring-stone-700/80">
+      <div
+        className={`relative aspect-square w-full board-themed board-${boardTheme} piece-${pieceTheme} ${
+          pieceWoodTint ? 'piece-wood-tint' : ''
+        } rounded-lg overflow-hidden shadow-xl ring-1 ring-[#d6cfc4] dark:ring-[rgba(255,248,240,0.1)]`}
+      >
         <div ref={boardContainerRef} className="w-full h-full" />
 
         {/* Square classification highlight + corner badge */}
@@ -259,17 +275,17 @@ export function ChessBoardPanel({
 
         {/* Branching spinner indicator */}
         {isBranching && (
-          <div className="pointer-events-none absolute top-2 left-2 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/85 border border-amber-500/40 text-xs text-amber-300 shadow">
-            <GitBranch className="w-3.5 h-3.5 animate-pulse" />
+          <div className="pointer-events-none absolute top-2 left-2 z-30 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1c1a18]/90 border border-[#4e7357]/45 text-xs text-[#ebe6df] shadow">
+            <GitBranch className="w-3.5 h-3.5 text-[#6a996e] animate-pulse" />
             Evaluating branch…
           </div>
         )}
 
         {/* Promotion modal overlay */}
         {pendingPromo && (
-          <div className="absolute inset-0 z-40 bg-black/60 backdrop-blur-[1px] flex items-center justify-center">
-            <div className="bg-[#231f1b] border border-stone-600 rounded-xl p-3 shadow-2xl">
-              <div className="text-xs font-semibold text-stone-300 mb-2 text-center">
+          <div className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-center justify-center">
+            <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.12)] rounded-xl p-3 shadow-2xl">
+              <div className="text-xs font-medium text-[#6d655d] dark:text-[#9c948b] mb-2 text-center">
                 Promote pawn to
               </div>
               <div className="flex items-center gap-2">
@@ -282,7 +298,7 @@ export function ChessBoardPanel({
                       setPendingPromo(null)
                       onUserMove(uci)
                     }}
-                    className="w-12 h-12 rounded-lg bg-stone-800 hover:bg-amber-600/30 border border-stone-600 hover:border-amber-400 flex items-center justify-center text-3xl transition cursor-pointer"
+                    className="w-12 h-12 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#4e7357]/25 border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] hover:border-[#4e7357] flex items-center justify-center text-3xl transition cursor-pointer"
                   >
                     {pendingPromo.color === 'w'
                       ? { q: '♕', r: '♖', b: '♗', n: '♘' }[promo]
@@ -298,14 +314,14 @@ export function ChessBoardPanel({
       {renderPlayerBar(bottomPlayer, bottomIsWhite, false)}
 
       {/* Board controls */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#1e1814]/82 backdrop-blur-xs border border-stone-700/55 rounded-lg px-2.5 py-1.5">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] rounded-lg px-2.5 py-1.5">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onGoFirst}
             disabled={!canPrev || isExplainMode}
             title="Start of line (Home)"
-            className="p-2 rounded-md text-stone-300 hover:bg-stone-800 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+            className="p-2 rounded-lg text-[#6d655d] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
           >
             <ChevronFirst className="w-4 h-4" />
           </button>
@@ -314,7 +330,7 @@ export function ChessBoardPanel({
             onClick={onGoPrev}
             disabled={!canPrev || isExplainMode}
             title="Previous move (Left Arrow)"
-            className="p-2 rounded-md text-stone-300 hover:bg-stone-800 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+            className="p-2 rounded-lg text-[#6d655d] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -323,7 +339,7 @@ export function ChessBoardPanel({
             onClick={onGoNext}
             disabled={!canNext || isExplainMode}
             title="Next move (Right Arrow)"
-            className="p-2 rounded-md text-stone-300 hover:bg-stone-800 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+            className="p-2 rounded-lg text-[#6d655d] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -332,7 +348,7 @@ export function ChessBoardPanel({
             onClick={onGoLast}
             disabled={!canNext || isExplainMode}
             title="End of line (End)"
-            className="p-2 rounded-md text-stone-300 hover:bg-stone-800 disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
+            className="p-2 rounded-lg text-[#6d655d] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320] disabled:opacity-35 disabled:pointer-events-none transition cursor-pointer"
           >
             <ChevronLast className="w-4 h-4" />
           </button>
@@ -343,10 +359,10 @@ export function ChessBoardPanel({
             type="button"
             onClick={onToggleBestArrow}
             title="Toggle best move arrow"
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
               showBestArrow
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-stone-800/70 border-stone-700 text-stone-300 hover:bg-stone-800'
+                ? 'bg-[#4e7357]/15 border-[#4e7357]/45 text-[#3f5e47] dark:text-[#86b48a]'
+                : 'bg-[#efebe4] dark:bg-[#262320] border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28]'
             }`}
           >
             <Lightbulb className="w-3.5 h-3.5" />
@@ -358,9 +374,9 @@ export function ChessBoardPanel({
             onClick={onAnalyzeDeeper}
             disabled={isDeepAnalyzing || isExplainMode}
             title="Run deeper Stockfish analysis on current position"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-stone-800/70 border border-stone-700 text-stone-200 hover:bg-stone-800 disabled:opacity-45 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#efebe4] dark:bg-[#262320] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-[#231f1c] dark:text-[#d8d2ca] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] disabled:opacity-45 transition cursor-pointer"
           >
-            <Cpu className={`w-3.5 h-3.5 ${isDeepAnalyzing ? 'animate-spin text-amber-400' : 'text-amber-400'}`} />
+            <Cpu className={`w-3.5 h-3.5 ${isDeepAnalyzing ? 'animate-spin text-[#4e7357]' : 'text-[#4e7357] dark:text-[#6a996e]'}`} />
             {isDeepAnalyzing ? 'Thinking…' : 'Deep Eval'}
           </button>
 
@@ -368,7 +384,7 @@ export function ChessBoardPanel({
             type="button"
             onClick={onFlipBoard}
             title="Flip board (F)"
-            className="p-2 rounded-md text-stone-300 hover:bg-stone-800 border border-transparent hover:border-stone-700 transition cursor-pointer"
+            className="p-2 rounded-lg text-[#6d655d] dark:text-[#d8d2ca] hover:bg-[#efebe4] dark:hover:bg-[#262320] border border-transparent transition cursor-pointer"
           >
             <FlipVertical2 className="w-4 h-4" />
           </button>

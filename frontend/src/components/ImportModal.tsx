@@ -114,33 +114,33 @@ export function ImportModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-[#211d19] border border-stone-700/80 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-[#ffffff] dark:bg-[#1c1a18] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.1)] rounded-xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-stone-800">
-          <h2 className="text-base font-bold text-stone-100">Load Game or Position</h2>
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)]">
+          <h2 className="text-base font-semibold text-[#231f1c] dark:text-[#ebe6df]">Load Game or Position</h2>
           <button
             type="button"
             onClick={onClose}
             disabled={isAnalyzing}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-stone-800 transition cursor-pointer"
+            className="p-1.5 rounded-lg text-[#6d655d] dark:text-[#9c948b] hover:text-[#231f1c] dark:hover:text-[#ebe6df] hover:bg-[#efebe4] dark:hover:bg-[#262320] transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-1 p-2 bg-[#1a1714] border-b border-stone-800">
+        <div className="grid grid-cols-3 gap-1 p-2 bg-[#f5f2ed] dark:bg-[#141312] border-b border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)]">
           <button
             type="button"
             onClick={() => {
               setTab('pgn')
               setError(null)
             }}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
               tab === 'pgn'
-                ? 'bg-amber-500 text-stone-950 shadow'
-                : 'text-stone-300 hover:bg-stone-800/80'
+                ? 'bg-[#4e7357] text-[#f4f6f4]'
+                : 'text-[#6d655d] dark:text-[#9c948b] hover:bg-[#efebe4] dark:hover:bg-[#262320]'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -152,10 +152,10 @@ export function ImportModal({
               setTab('fen')
               setError(null)
             }}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
               tab === 'fen'
-                ? 'bg-amber-500 text-stone-950 shadow'
-                : 'text-stone-300 hover:bg-stone-800/80'
+                ? 'bg-[#4e7357] text-[#f4f6f4]'
+                : 'text-[#6d655d] dark:text-[#9c948b] hover:bg-[#efebe4] dark:hover:bg-[#262320]'
             }`}
           >
             <Crosshair className="w-3.5 h-3.5" />
@@ -167,10 +167,10 @@ export function ImportModal({
               setTab('chesscom')
               setError(null)
             }}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
               tab === 'chesscom'
-                ? 'bg-amber-500 text-stone-950 shadow'
-                : 'text-stone-300 hover:bg-stone-800/80'
+                ? 'bg-[#4e7357] text-[#f4f6f4]'
+                : 'text-[#6d655d] dark:text-[#9c948b] hover:bg-[#efebe4] dark:hover:bg-[#262320]'
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -181,7 +181,7 @@ export function ImportModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {error && (
-            <div className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-lg px-3 py-2">
+            <div className="text-xs text-[#904141] dark:text-[#cf7c7c] bg-[#b85c5c]/10 border border-[#b85c5c]/30 rounded-lg px-3 py-2">
               {error}
             </div>
           )}
@@ -189,8 +189,8 @@ export function ImportModal({
           {tab === 'pgn' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-xs font-semibold text-stone-200 cursor-pointer transition">
-                  <Upload className="w-3.5 h-3.5 text-amber-400" />
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#efebe4] dark:bg-[#262320] hover:bg-[#e5dfd6] dark:hover:bg-[#302c28] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] text-xs font-medium text-[#231f1c] dark:text-[#d8d2ca] cursor-pointer transition">
+                  <Upload className="w-3.5 h-3.5 text-[#4e7357] dark:text-[#6a996e]" />
                   Upload .pgn File
                   <input
                     type="file"
@@ -206,7 +206,7 @@ export function ImportModal({
                     setPgnText(SAMPLE_OPERA_PGN)
                     setError(null)
                   }}
-                  className="text-xs text-amber-400 hover:text-amber-300 font-medium cursor-pointer"
+                  className="text-xs text-[#4e7357] dark:text-[#86b48a] hover:underline font-medium cursor-pointer"
                 >
                   Load Morphy Opera Game (Sample)
                 </button>
@@ -217,14 +217,14 @@ export function ImportModal({
                 onChange={(e) => setPgnText(e.target.value)}
                 rows={9}
                 placeholder="Paste PGN moves or full PGN headers here..."
-                className="w-full rounded-xl bg-[#161310] border border-stone-700/80 p-3 text-xs font-mono text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500/70"
+                className="w-full rounded-xl bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] p-3 text-xs font-mono text-[#231f1c] dark:text-[#ebe6df] placeholder:text-[#8c8379] dark:placeholder:text-[#7c746c] focus:outline-none focus:border-[#4e7357]"
               />
 
               <button
                 type="button"
                 onClick={submitPgn}
                 disabled={isAnalyzing}
-                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 {isAnalyzing && <Loader2 className="w-4 h-4 animate-spin" />}
                 {isAnalyzing ? 'Running Stockfish Review…' : 'Analyze Game'}
@@ -235,7 +235,7 @@ export function ImportModal({
           {tab === 'fen' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-stone-400">
+                <span className="text-xs text-[#6d655d] dark:text-[#9c948b]">
                   Analyze any custom position and play branches from it.
                 </span>
                 <button
@@ -244,7 +244,7 @@ export function ImportModal({
                     setFenText(SAMPLE_TACTIC_FEN)
                     setError(null)
                   }}
-                  className="text-xs text-amber-400 hover:text-amber-300 font-medium cursor-pointer"
+                  className="text-xs text-[#4e7357] dark:text-[#86b48a] hover:underline font-medium cursor-pointer"
                 >
                   Sample FEN
                 </button>
@@ -255,14 +255,14 @@ export function ImportModal({
                 value={fenText}
                 onChange={(e) => setFenText(e.target.value)}
                 placeholder="rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-                className="w-full rounded-xl bg-[#161310] border border-stone-700/80 px-3.5 py-2.5 text-xs font-mono text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500/70"
+                className="w-full rounded-xl bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] px-3.5 py-2.5 text-xs font-mono text-[#231f1c] dark:text-[#ebe6df] placeholder:text-[#8c8379] dark:placeholder:text-[#7c746c] focus:outline-none focus:border-[#4e7357]"
               />
 
               <button
                 type="button"
                 onClick={submitFen}
                 disabled={isAnalyzing}
-                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
                 {isAnalyzing && <Loader2 className="w-4 h-4 animate-spin" />}
                 {isAnalyzing ? 'Evaluating Position…' : 'Load FEN Position'}
@@ -278,12 +278,12 @@ export function ImportModal({
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Chess.com username (e.g. Hikaru, MagnusCarlsen)"
-                  className="flex-1 rounded-xl bg-[#161310] border border-stone-700/80 px-3.5 py-2 text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-500/70"
+                  className="flex-1 rounded-lg bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] px-3.5 py-2 text-sm text-[#231f1c] dark:text-[#ebe6df] placeholder:text-[#8c8379] dark:placeholder:text-[#7c746c] focus:outline-none focus:border-[#4e7357]"
                 />
                 <button
                   type="submit"
                   disabled={searchingUser || isAnalyzing}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] font-medium text-xs flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
                 >
                   {searchingUser ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -305,27 +305,27 @@ export function ImportModal({
                   return (
                     <div
                       key={g.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#191613] border border-stone-800 hover:border-stone-700 transition"
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#f5f2ed] dark:bg-[#141312] border border-[#e5dfd6] dark:border-[rgba(255,248,240,0.08)] transition"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-stone-100 flex-wrap">
-                          <span className={whiteWon ? 'text-emerald-400' : ''}>
+                        <div className="flex items-center gap-2 text-xs font-medium text-[#231f1c] dark:text-[#ebe6df] flex-wrap tabular-nums">
+                          <span className={whiteWon ? 'text-[#4e7357] dark:text-[#86b48a]' : ''}>
                             ⬜ {g.white_username}{' '}
                             {g.white_rating ? `(${g.white_rating})` : ''}
                           </span>
-                          <span className="text-stone-500">vs</span>
-                          <span className={blackWon ? 'text-emerald-400' : ''}>
+                          <span className="text-[#8c8379]">vs</span>
+                          <span className={blackWon ? 'text-[#4e7357] dark:text-[#86b48a]' : ''}>
                             ⬛ {g.black_username}{' '}
                             {g.black_rating ? `(${g.black_rating})` : ''}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-stone-400 flex-wrap">
-                          <span className="uppercase font-mono px-1.5 py-0.5 rounded bg-stone-800 text-stone-300">
+                        <div className="flex items-center gap-2 text-[11px] text-[#6d655d] dark:text-[#9c948b] flex-wrap tabular-nums">
+                          <span className="uppercase font-mono px-1.5 py-0.5 rounded bg-[#efebe4] dark:bg-[#262320] text-[#231f1c] dark:text-[#d8d2ca]">
                             {g.time_class}
                           </span>
                           {dateStr && <span>{dateStr}</span>}
                           {g.opening_name && (
-                            <span className="truncate max-w-[260px] text-stone-400">
+                            <span className="truncate max-w-[260px]">
                               · {g.opening_name}
                             </span>
                           )}
@@ -347,7 +347,7 @@ export function ImportModal({
                             )
                           }
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500 hover:text-stone-950 border border-amber-500/40 text-amber-300 text-xs font-bold transition shrink-0 cursor-pointer disabled:opacity-40"
+                        className="px-3 py-1.5 rounded-lg bg-[#4e7357] hover:bg-[#5b8465] text-[#f4f6f4] text-xs font-medium transition shrink-0 cursor-pointer disabled:opacity-40"
                       >
                         {isAnalyzing ? 'Loading…' : 'Review'}
                       </button>

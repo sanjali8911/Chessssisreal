@@ -44,6 +44,7 @@ export interface MoveNode {
   opening_name: string | null
   is_book: boolean
   is_mainline: boolean
+  is_first_out_of_book?: boolean
   short_explanation?: string | null
 }
 
@@ -60,6 +61,14 @@ export interface AnalyzeGameResponse {
   headers: Record<string, string>
   opening: OpeningInfo | null
   summary: GameSummary
+  depth: number
+  first_out_of_book_id?: string | null
+}
+
+export interface AnalyzeProgress {
+  completed: number
+  total: number
+  percent: number
   depth: number
 }
 
@@ -129,12 +138,84 @@ export interface HealthResponse {
   default_depth: number
   gemini_configured_in_env: boolean
   gemini_model: string
+  lichess_token_configured?: boolean
 }
+
+export type BoardTheme = 'wood3' | 'wood' | 'wood2' | 'wood4' | 'walnut' | 'custom'
+export type PieceTheme = 'staunty' | 'wood-staunton' | 'maestro' | 'cburnett' | 'merida' | 'custom'
+export type ThemeMode = 'dark' | 'light'
 
 export interface AppSettings {
   geminiApiKey: string
+  lichessToken: string
   engineDepth: number
   showBestArrow: boolean
+  boardTheme: BoardTheme
+  pieceTheme: PieceTheme
+  pieceWoodTint: boolean
+}
+
+export interface ExplorerOpening {
+  eco: string | null
+  name: string | null
+}
+
+export interface ExplorerMove {
+  uci: string
+  san: string
+  white: number
+  draws: number
+  black: number
+  total: number
+  average_rating: number | null
+  opening: ExplorerOpening | null
+}
+
+export interface ExplorerResponse {
+  fen: string
+  db: 'lichess' | 'masters'
+  white: number
+  draws: number
+  black: number
+  total: number
+  opening: ExplorerOpening | null
+  moves: ExplorerMove[]
+  requires_token: boolean
+  notice: string | null
+}
+
+export interface DrillNode {
+  id: string
+  parent_id: string | null
+  children: string[]
+  ply: number
+  move_number: number
+  mover_color: 'w' | 'b' | null
+  side_to_move: 'w' | 'b'
+  uci: string | null
+  san: string | null
+  from_sq: string | null
+  to_sq: string | null
+  fen: string
+}
+
+export interface ParsePgnTreeResponse {
+  root_id: string
+  nodes: Record<string, DrillNode>
+  headers: Record<string, string>
+  opening: OpeningInfo | null
+  total_lines: number
+}
+
+export interface SavedRepertoire {
+  id: string
+  name: string
+  eco?: string
+  pgn: string
+  color: 'white' | 'black'
+  bestStreak: number
+  lastAccuracy: number | null
+  updatedAt: number
 }
 
 export interface ClassificationMeta {
@@ -151,91 +232,91 @@ export const CLASSIFICATION_META: Record<Classification, ClassificationMeta> = {
   Brilliant: {
     label: 'Brilliant',
     symbol: '!!',
-    badgeBg: 'bg-cyan-500',
-    badgeText: 'text-slate-950',
-    ringColor: 'ring-cyan-300',
-    textColor: 'text-cyan-400',
-    squareTint: 'rgba(6, 182, 212, 0.34)',
+    badgeBg: 'bg-[#5b9aa0]',
+    badgeText: 'text-[#f7faf9]',
+    ringColor: 'ring-[#5b9aa0]/40',
+    textColor: 'text-[#3e767c] dark:text-[#7db7bd]',
+    squareTint: 'rgba(91, 154, 160, 0.28)',
   },
   Great: {
     label: 'Great',
     symbol: '!',
-    badgeBg: 'bg-sky-500',
-    badgeText: 'text-white',
-    ringColor: 'ring-sky-300',
-    textColor: 'text-sky-400',
-    squareTint: 'rgba(14, 165, 233, 0.32)',
+    badgeBg: 'bg-[#6688a8]',
+    badgeText: 'text-[#f7f9fb]',
+    ringColor: 'ring-[#6688a8]/40',
+    textColor: 'text-[#476887] dark:text-[#88a8c7]',
+    squareTint: 'rgba(102, 136, 168, 0.28)',
   },
   Best: {
     label: 'Best',
     symbol: '★',
-    badgeBg: 'bg-emerald-500',
-    badgeText: 'text-slate-950',
-    ringColor: 'ring-emerald-300',
-    textColor: 'text-emerald-400',
-    squareTint: 'rgba(16, 185, 129, 0.28)',
+    badgeBg: 'bg-[#6a996e]',
+    badgeText: 'text-[#f6faf6]',
+    ringColor: 'ring-[#6a996e]/40',
+    textColor: 'text-[#46714a] dark:text-[#86b48a]',
+    squareTint: 'rgba(106, 153, 110, 0.24)',
   },
   Excellent: {
     label: 'Excellent',
     symbol: '✓',
-    badgeBg: 'bg-lime-500',
-    badgeText: 'text-slate-950',
-    ringColor: 'ring-lime-300',
-    textColor: 'text-lime-400',
-    squareTint: 'rgba(132, 204, 22, 0.24)',
+    badgeBg: 'bg-[#779a6f]',
+    badgeText: 'text-[#f6faf6]',
+    ringColor: 'ring-[#779a6f]/40',
+    textColor: 'text-[#517249] dark:text-[#92b58b]',
+    squareTint: 'rgba(119, 154, 111, 0.2)',
   },
   Good: {
     label: 'Good',
     symbol: '•',
-    badgeBg: 'bg-green-600',
-    badgeText: 'text-white',
-    ringColor: 'ring-green-400',
-    textColor: 'text-green-400',
-    squareTint: 'rgba(22, 163, 74, 0.2)',
+    badgeBg: 'bg-[#68886c]',
+    badgeText: 'text-[#f6faf6]',
+    ringColor: 'ring-[#68886c]/40',
+    textColor: 'text-[#4c6b50] dark:text-[#88a78c]',
+    squareTint: 'rgba(104, 136, 108, 0.18)',
   },
   Book: {
     label: 'Book',
     symbol: 'B',
-    badgeBg: 'bg-amber-700',
-    badgeText: 'text-amber-50',
-    ringColor: 'ring-amber-400',
-    textColor: 'text-amber-400',
-    squareTint: 'rgba(180, 83, 9, 0.25)',
+    badgeBg: 'bg-[#a67c52]',
+    badgeText: 'text-[#fbf7f2]',
+    ringColor: 'ring-[#a67c52]/40',
+    textColor: 'text-[#7f5c39] dark:text-[#c49c73]',
+    squareTint: 'rgba(166, 124, 82, 0.22)',
   },
   Inaccuracy: {
     label: 'Inaccuracy',
     symbol: '?!',
-    badgeBg: 'bg-amber-400',
-    badgeText: 'text-slate-950',
-    ringColor: 'ring-amber-200',
-    textColor: 'text-amber-300',
-    squareTint: 'rgba(251, 191, 36, 0.3)',
+    badgeBg: 'bg-[#c4a35a]',
+    badgeText: 'text-[#1c1a18]',
+    ringColor: 'ring-[#c4a35a]/40',
+    textColor: 'text-[#8c6f2e] dark:text-[#d0b26f]',
+    squareTint: 'rgba(196, 163, 90, 0.26)',
   },
   Mistake: {
     label: 'Mistake',
     symbol: '?',
-    badgeBg: 'bg-orange-500',
-    badgeText: 'text-white',
-    ringColor: 'ring-orange-300',
-    textColor: 'text-orange-400',
-    squareTint: 'rgba(249, 115, 22, 0.34)',
+    badgeBg: 'bg-[#c27d4a]',
+    badgeText: 'text-[#fcf8f5]',
+    ringColor: 'ring-[#c27d4a]/40',
+    textColor: 'text-[#91562b] dark:text-[#d29364]',
+    squareTint: 'rgba(194, 125, 74, 0.28)',
   },
   Miss: {
     label: 'Miss',
     symbol: '×',
-    badgeBg: 'bg-rose-400',
-    badgeText: 'text-slate-950',
-    ringColor: 'ring-rose-200',
-    textColor: 'text-rose-400',
-    squareTint: 'rgba(251, 113, 133, 0.32)',
+    badgeBg: 'bg-[#b85c5c]',
+    badgeText: 'text-[#fcf6f6]',
+    ringColor: 'ring-[#b85c5c]/40',
+    textColor: 'text-[#904141] dark:text-[#cd7c7c]',
+    squareTint: 'rgba(184, 92, 92, 0.28)',
   },
   Blunder: {
     label: 'Blunder',
     symbol: '??',
-    badgeBg: 'bg-red-600',
-    badgeText: 'text-white',
-    ringColor: 'ring-red-300',
-    textColor: 'text-red-400',
-    squareTint: 'rgba(220, 38, 38, 0.38)',
+    badgeBg: 'bg-[#b85c5c]',
+    badgeText: 'text-[#fcf6f6]',
+    ringColor: 'ring-[#b85c5c]/40',
+    textColor: 'text-[#904141] dark:text-[#d17e7e]',
+    squareTint: 'rgba(184, 92, 92, 0.32)',
   },
 }
