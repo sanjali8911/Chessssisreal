@@ -12,12 +12,15 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react'
+import { findOpeningTheory } from '../data/openings'
 import { CLASSIFICATION_META, type ExplainResponse, type MoveNode } from '../types/chess'
 import { formatEvalShort } from '../utils/chessHelpers'
 
 interface CoachBoxProps {
   activeNode: MoveNode
   isRoot: boolean
+  gameOpeningName?: string | null
+  gameOpeningEco?: string | null
   explainData: ExplainResponse | null
   explainStepIndex: number
   isExplaining: boolean
@@ -89,6 +92,8 @@ function getCoachSummaryLine(node: MoveNode, isRoot: boolean): string {
 export function CoachBox({
   activeNode,
   isRoot,
+  gameOpeningName,
+  gameOpeningEco,
   explainData,
   explainStepIndex,
   isExplaining,
@@ -386,6 +391,27 @@ export function CoachBox({
               {activeNode.short_explanation}
             </div>
           )}
+
+          {!isRoot &&
+            activeNode.classification === 'Book' &&
+            (() => {
+              const matched = findOpeningTheory(
+                activeNode.opening_eco || gameOpeningEco,
+                activeNode.opening_name || gameOpeningName
+              )
+              if (!matched?.theory?.idea) return null
+              return (
+                <div className="text-xs leading-relaxed bg-[#a67c52]/10 border border-[#a67c52]/30 rounded-lg px-3 py-2 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#7f5c39] dark:text-[#c49c73]">
+                    <BookOpen className="w-3 h-3 shrink-0" />
+                    <span>
+                      {matched.eco} · {matched.name} Plan
+                    </span>
+                  </div>
+                  <p className="text-[#231f1c] dark:text-[#d8d2ca]">{matched.theory.idea}</p>
+                </div>
+              )
+            })()}
 
           {!isRoot && activeNode.is_first_out_of_book && onClickExplainOpeningIdea && (
             <button

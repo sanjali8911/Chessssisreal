@@ -107,12 +107,17 @@ class AnalyzePositionResponse(BaseModel):
 
 class ExplainRequest(BaseModel):
     fen_before: str
-    move_uci: str
-    fen_after: str
+    move_uci: str | None = None
+    fen_after: str | None = None
     classification: Classification | None = None
     depth: int | None = Field(default=None, ge=8, le=26)
     opening_name: str | None = None
-    explain_mode: Literal["default", "opening_idea"] = "default"
+    opening_eco: str | None = None
+    endgame_title: str | None = None
+    endgame_goal: Literal["win", "draw"] | None = None
+    move_history_san: list[str] | None = None
+    last_move_uci: str | None = None
+    explain_mode: Literal["default", "opening_idea", "endgame", "book_move"] = "default"
 
 
 class RefutationStep(BaseModel):

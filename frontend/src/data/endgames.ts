@@ -7,6 +7,7 @@ export interface EndgameLesson {
   playerColor: 'white' | 'black'
   fen: string
   hint: string
+  theory: string
 }
 
 export const ENDGAME_LESSONS: EndgameLesson[] = [
@@ -19,6 +20,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '4k3/8/8/8/8/3K4/4P3/8 w - - 0 1',
     hint: 'Step to e4 to advance ahead of your pawn, then claim direct opposition (e5 vs e7) when Black responds.',
+    theory: 'In King + Pawn vs King endgames, the attacking king must stay in front of its pawn to carve out a path to the 6th rank. Direct opposition occurs when kings face each other with one square between them; the player NOT to move holds the opposition and forces the defending king to step aside.',
   },
   {
     id: 'eg_key_squares',
@@ -29,6 +31,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '3k4/8/8/4K3/4P3/8/8/8 w - - 0 1',
     hint: 'Step onto d6 or f6 to occupy one of the key squares in front of your pawn.',
+    theory: 'For a non-rook pawn on the 5th rank (here e5/e4 once pushed, or controlling d6/e6/f6), the three squares two ranks ahead—or specifically the three squares directly ahead on the 6th rank (d6, e6, f6)—are decisive winning key squares. Reaching any of them guarantees escorting the pawn to promotion regardless of whose move it is.',
   },
   {
     id: 'eg_pawn_breakthrough',
@@ -39,6 +42,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '7k/ppp5/8/PPP5/8/8/8/4K3 w - - 0 1',
     hint: 'Sacrifice the center pawn with 1. b6! Whichever pawn recaptures, push the opposite wing pawn to promote.',
+    theory: 'A 3-vs-3 pawn majority facing each other on the 5th vs 7th rank wins by force with a sacrifice on the middle file. Pushing 1. b6 breaks the symmetry: if ...cxb6 then 2. a6 creates an unstoppable passed pawn, and if ...axb6 then 2. c6 clears the opposite side before Black’s distant king can enter the square.',
   },
   {
     id: 'eg_outside_passer',
@@ -49,6 +53,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '8/5pk1/6p1/8/P7/6P1/5PK1/8 w - - 0 1',
     hint: 'Push the a-pawn to lure the Black king away, then invade the kingside pawns with your king.',
+    theory: 'An outside passed pawn acts as a powerful decoy in pawn endgames. Because Black’s king must abandon the kingside to stop the far-away a-pawn from promoting, White uses those wasted tempos to infiltrate Black’s remaining pawns on the opposite wing and win decisively.',
   },
   {
     id: 'eg_rule_of_square',
@@ -59,6 +64,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '7k/8/8/1p6/8/8/6K1/8 w - - 0 1',
     hint: 'Step diagonally toward the b5 pawn right away with 1. Kf3 to enter its square and catch it before promotion.',
+    theory: 'The Rule of the Square lets you instantly check if a lone king can catch a passed pawn: trace a box from the pawn’s square straight to its queening square (b5–b1), then sideways toward the chasing king (b5–f5–f1). If the king steps inside that square on its turn, it catches the pawn in time.',
   },
   {
     id: 'eg_rook_king_mate',
@@ -69,6 +75,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '6k1/8/5K2/8/8/8/8/R7 w - - 0 1',
     hint: 'Shrink the box with your rook and bring your king into opposition before delivering mate on the edge.',
+    theory: 'Rook + King vs King checkmate uses the "shrinking box" method: cut off files and ranks with the rook without giving pointless checks, walk your king toward enemy king opposition, and only move the rook when the kings face off (or use a waiting rook move) to force the enemy king onto the back rank.',
   },
   {
     id: 'eg_wrong_bishop',
@@ -79,6 +86,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'black',
     fen: '7k/8/5K2/7P/6B1/8/8/8 b - - 0 1',
     hint: 'The light-squared bishop cannot drive your king out of the dark h8 corner. Stay between g8 and h8.',
+    theory: 'A rook pawn plus a bishop that does NOT control the promotion square (here h8 is dark, while White’s bishop is light-squared) is an automatic fortress if the defender reaches the corner. White cannot force Black off h8 without stalemating the Black king.',
   },
   {
     id: 'eg_queen_vs_pawn',
@@ -89,6 +97,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '8/8/8/8/1Q6/6K1/2p5/3k4 w - - 0 1',
     hint: 'Use checks and pins to force the Black king in front of the c2 pawn, giving your king a free tempo to approach.',
+    theory: 'Against a 7th-rank knight or center pawn (like c2), the queen wins via staircase checks and pins that force the defending king onto the promotion square (c1) so it blocks its own pawn. Every time the enemy king steps onto c1, your king gets a free move to walk closer until checkmate or capture.',
   },
   {
     id: 'eg_philidor',
@@ -99,6 +108,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'black',
     fen: '4k3/8/4P3/4K3/8/8/r7/5R2 b - - 0 1',
     hint: 'Place your rook on the 6th rank (Ra6!) to prevent the White king from advancing; once e7 is pushed, check from behind.',
+    theory: 'The Philidor Defense is the cornerstone drawing technique in Rook + Pawn vs Rook endgames. Keep your king on the promotion square in front of the pawn and park your rook along your 3rd rank (the 6th rank from White’s side) to deny the attacking king entry; once the opponent advances the pawn to the 6th rank, immediately swing your rook behind it to deliver endless vertical checks.',
   },
   {
     id: 'eg_lucena',
@@ -109,6 +119,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '1K1k4/1P6/8/8/8/8/r7/4R3 w - - 0 1',
     hint: 'First drive the Black king away with Re1-d1+ or build the bridge on the 4th rank (Re4!) to shelter your king from checks.',
+    theory: 'The Lucena Position arises when your pawn reaches the 7th rank with your king ahead of it, blocked only by your own king and enemy rook checks. You win by cutting off the defending king two files away, lifting your rook to the 4th rank (e.g., Re4) to "build a bridge" that blocks vertical checks when your king steps out, clearing b8 for promotion.',
   },
   {
     id: 'eg_two_bishops',
@@ -119,6 +130,7 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '7k/8/6K1/8/8/8/4BB2/8 w - - 0 1',
     hint: 'Coordinate both bishops on adjacent diagonals and bring your king to f7/g6 to trap the enemy king in the corner.',
+    theory: 'Two bishops win by sweeping adjacent diagonals together like a wall while the king advances in support. Restrict the enemy king to an edge, use your king to deny escape along the edge squares, and force the defending king into a corner—making sure to leave one corner square open before delivering mate.',
   },
   {
     id: 'eg_queen_vs_rook',
@@ -129,5 +141,6 @@ export const ENDGAME_LESSONS: EndgameLesson[] = [
     playerColor: 'white',
     fen: '3k4/8/4K3/8/8/8/3r4/6Q1 w - - 0 1',
     hint: 'Drive the king and rook to the edge and look for double attacks (checks that fork the rook) to separate them.',
+    theory: 'In Queen vs Rook, the defender tries to hold the "third-rank/Philidor defense" near the center. The queen breaks this fortress through triangulation and Zugzwang to drive the king-and-rook pair toward the board edge, then forces the rook away from its king so a queen check can fork and capture it.',
   },
 ]

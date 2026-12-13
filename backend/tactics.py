@@ -82,6 +82,85 @@ def _pv_to_san_string(board: chess.Board, pv_moves: list[chess.Move]) -> str:
     return " ".join(parts)
 
 
+def _material_breakdown(board: chess.Board, color: chess.Color) -> str:
+    """Summarize piece counts and squares concisely for grounding."""
+    pieces_total = len(board.piece_map())
+    order = [chess.KING, chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT, chess.PAWN]
+    parts: list[str] = []
+    for pt in order:
+        sqs = sorted(board.pieces(pt, color))
+        if not sqs:
+            continue
+        if pt == chess.KING and pieces_total > 12:
+            continue
+        if pieces_total <= 12:
+            sq_list = ", ".join(chess.square_name(s) for s in sqs)
+            parts.append(f"{PIECE_NAMES[pt]}({sq_list})")
+        else:
+            parts.append(f"{len(sqs)} {PIECE_NAMES[pt]}{'s' if len(sqs) > 1 else ''}")
+    return ", ".join(parts) if parts else "none"
+
+
+def extract_position_facts(
+    board: chess.Board,
+    last_move: chess.Move | None = None,
+    board_before_last: chess.Board | None = None,
+) -> list[str]:
+    """Extract verified python-chess facts for a position (turn, material, last move, hanging pieces)."""
+    facts: list[str] = []
+    turn_name = "White" if board.turn == chess.WHITE else "Black"
+    facts.append(f"Side to move: {turn_name}.")
+
+    w_mat = _material_score(board, chess.WHITE)
+    b_mat = _material_score(board, chess.BLACK)
+    diff = w_mat - b_mat
+    if diff > 0:
+        bal = f"White +{diff}"
+    elif diff < 0:
+        bal = f"Black +{abs(diff)}"
+    else:
+        bal = "Equal"
+    facts.append(
+        f"Material balance: {bal} (White {w_mat} pts: {_material_breakdown(board, chess.WHITE)}; "
+        f"Black {b_mat} pts: {_material_breakdown(board, chess.BLACK)})."
+    )
+
+    if last_move is not None and board_before_last is not None and last_move in board_before_last.legal_moves:
+        mover_name = "White" if board_before_last.turn == chess.WHITE else "Black"
+        san = board_before_last.san(last_move)
+        moving_pc = board_before_last.piece_at(last_move.from_square)
+        piece_label = PIECE_NAMES[moving_pc.piece_type] if moving_pc else "piece"
+        from_sq = chess.square_name(last_move.from_square)
+        to_sq = chess.square_name(last_move.to_square)
+        captured = board_before_last.piece_at(last_move.to_square)
+        is_ep = board_before_last.is_en_passant(last_move)
+        details: list[str] = []
+        if is_ep:
+            details.append("captures a pawn en passant")
+        elif captured:
+            details.append(f"captures {PIECE_NAMES[captured.piece_type]} on {to_sq}")
+        if last_move.promotion:
+            details.append(f"promotes to {PIECE_NAMES[last_move.promotion]}")
+        if board_before_last.is_castling(last_move):
+            details.append("castles")
+        if board.is_checkmate():
+            details.append("delivers checkmate")
+        elif board.is_check():
+            details.append("gives check")
+        suffix = f" ({'; '.join(details)})" if details else ""
+        facts.append(f"Last move: {mover_name} played {san} ({piece_label} from {from_sq} to {to_sq}){suffix}.")
+    elif board.is_checkmate():
+        facts.append(f"{turn_name} is in checkmate.")
+    elif board.is_check():
+        facts.append(f"{turn_name} is in check.")
+
+    white_hanging = _hanging_or_underdefended(board, chess.WHITE)
+    black_hanging = _hanging_or_underdefended(board, chess.BLACK)
+    facts.append(f"White undefended/hanging pieces: {', '.join(white_hanging) if white_hanging else 'none'}.")
+    facts.append(f"Black undefended/hanging pieces: {', '.join(black_hanging) if black_hanging else 'none'}.")
+    return facts
+
+
 def extract_tactical_facts(
     board_before: chess.Board,
     played_move: chess.Move,
@@ -95,32 +174,16 @@ def extract_tactical_facts(
     refutation_pv: list[chess.Move],
 ) -> tuple[list[str], str, str]:
     """Extract verified python-chess facts for Gemini coaching without hallucination."""
-    facts: list[str] = []
     mover = board_before.turn
     mover_name = "White" if mover == chess.WHITE else "Black"
     opp_name = "Black" if mover == chess.WHITE else "White"
 
     played_san = board_before.san(played_move)
     board_after = board_before.copy()
-    captured_piece = board_before.piece_at(played_move.to_square)
-    is_ep = board_before.is_en_passant(played_move)
     board_after.push(played_move)
 
-    # 1. Immediate properties of played move
-    if board_after.is_checkmate():
-        facts.append(f"{played_san} delivers checkmate.")
-    elif board_after.is_check():
-        facts.append(f"{played_san} gives check.")
-
-    if played_move.promotion:
-        facts.append(f"{played_san} promotes a pawn to a {PIECE_NAMES[played_move.promotion]}.")
-    elif is_ep:
-        facts.append(f"{played_san} captures a pawn en passant.")
-    elif captured_piece:
-        facts.append(f"{played_san} captures a {PIECE_NAMES[captured_piece.piece_type]} on {chess.square_name(played_move.to_square)}.")
-
-    if board_before.is_castling(played_move):
-        facts.append(f"{mover_name} castles.")
+    # 1. Core position facts after played move (turn, material balance, last move from/to/capture/check, hanging pieces)
+    facts = extract_position_facts(board_after, last_move=played_move, board_before_last=board_before)
 
     # 2. Eval swing
     ev_before = format_eval(cp_before, mate_before)
@@ -130,18 +193,13 @@ def extract_tactical_facts(
     else:
         facts.append(f"Evaluation remains {ev_after} (from {ev_before}, White POV).")
 
-    # 3. Hanging / under-defended pieces for mover after the move
-    mover_issues = _hanging_or_underdefended(board_after, mover)
-    if mover_issues:
-        facts.append(f"After {played_san}, {mover_name} has tactical vulnerability: {', '.join(mover_issues)}.")
-
-    # 4. Inspect refutation PV (from board_after)
-    refutation_line_str = _pv_to_san_string(board_after, refutation_pv[:8])
+    # 3. Inspect refutation / continuation PV (from board_after, top 5 moves)
+    refutation_line_str = _pv_to_san_string(board_after, refutation_pv[:5])
     if refutation_pv:
         temp = board_after.copy()
         mat_before_pv = _material_score(temp, mover) - _material_score(temp, not mover)
         pv_events: list[str] = []
-        for idx, mv in enumerate(refutation_pv[:6]):
+        for idx, mv in enumerate(refutation_pv[:5]):
             if mv not in temp.legal_moves:
                 break
             cap = temp.piece_at(mv.to_square)
@@ -163,14 +221,14 @@ def extract_tactical_facts(
         if pv_events:
             facts.append(f"Key tactical detail: {'; '.join(pv_events)}.")
 
-    # 5. Best alternative PV (from board_before)
+    # 4. Best alternative PV (from board_before, top 5 moves)
     best_line_str = ""
     if best_move and best_move != played_move and best_move in board_before.legal_moves:
         best_san = board_before.san(best_move)
-        best_line_str = _pv_to_san_string(board_before, best_pv[:6])
+        best_line_str = _pv_to_san_string(board_before, best_pv[:5])
         temp_b = board_before.copy()
         mat_start = _material_score(temp_b, mover) - _material_score(temp_b, not mover)
-        for mv in best_pv[:6]:
+        for mv in best_pv[:5]:
             if mv not in temp_b.legal_moves:
                 break
             temp_b.push(mv)
@@ -450,4 +508,46 @@ def generate_offline_opening_idea_text(
     return (
         f"{played_san} is the first move leaving known book theory in {opening_label}. "
         f"From here, focus on completing minor-piece development, fighting for central squares, and getting the king safely castled.{best_clause}"
+    )
+
+
+def generate_offline_book_move_text(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_pv: list[chess.Move],
+    cont_pv: list[chess.Move],
+    opening_name: str | None = None,
+) -> str:
+    """Build a grounded book-move explanation when Gemini is unavailable."""
+    played_san = board_before.san(played_move)
+    board_after = board_before.copy()
+    board_after.push(played_move)
+    opening_label = opening_name or "this opening"
+    cont_line = _pv_to_san_string(board_after, cont_pv[:5]) or _pv_to_san_string(board_before, best_pv[:5])
+    mover_name = "White" if board_before.turn == chess.WHITE else "Black"
+    cont_clause = f" Stockfish's expected continuation from here is {cont_line}." if cont_line else ""
+    return (
+        f"{played_san} follows standard {opening_label} theory for {mover_name}, fighting for central influence "
+        f"and preparing smooth piece development.{cont_clause}"
+    )
+
+
+def generate_offline_endgame_text(
+    board: chess.Board,
+    cp: int | None,
+    mate: int | None,
+    best_pv: list[chess.Move],
+    endgame_title: str | None = None,
+    endgame_goal: str | None = None,
+) -> str:
+    """Build a grounded Stockfish endgame plan when Gemini is unavailable."""
+    turn_name = "White" if board.turn == chess.WHITE else "Black"
+    ev_str = format_eval(cp, mate)
+    pv_str = _pv_to_san_string(board, best_pv[:5])
+    title_str = endgame_title or "this endgame"
+    goal_str = f"Goal: {endgame_goal}." if endgame_goal else ""
+    pv_clause = f" Stockfish's top continuation for {turn_name} is {pv_str}." if pv_str else ""
+    return (
+        f"In {title_str} (eval {ev_str}, {turn_name} to move), focus on king activity, opposition, and pawn/piece coordination. "
+        f"{goal_str}{pv_clause}".strip()
     )

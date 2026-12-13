@@ -234,12 +234,17 @@ export async function analyzePosition(params: {
 export async function explainMove(
   params: {
     fen_before: string
-    move_uci: string
-    fen_after: string
-    classification: Classification | null
-    depth: number
+    move_uci?: string | null
+    fen_after?: string | null
+    classification?: Classification | null
+    depth?: number
     opening_name?: string | null
-    explain_mode?: 'default' | 'opening_idea'
+    opening_eco?: string | null
+    endgame_title?: string | null
+    endgame_goal?: 'win' | 'draw' | null
+    move_history_san?: string[] | null
+    last_move_uci?: string | null
+    explain_mode?: 'default' | 'opening_idea' | 'endgame' | 'book_move'
   },
   geminiApiKey?: string
 ): Promise<ExplainResponse> {

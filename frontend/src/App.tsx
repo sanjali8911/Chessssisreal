@@ -49,7 +49,7 @@ import { PuzzlesPanel, type RatingBracket } from './components/PuzzlesPanel'
 import { SettingsModal } from './components/SettingsModal'
 import { StatsModal } from './components/StatsModal'
 import { ENDGAME_LESSONS, type EndgameLesson } from './data/endgames'
-import { PRESET_OPENINGS } from './data/openings'
+import { findOpeningTheory, PRESET_OPENINGS } from './data/openings'
 import type {
   AnalyzeGameResponse,
   AnalyzeProgress,
@@ -436,6 +436,12 @@ export function App() {
   )
   const [drillShapes, setDrillShapes] = useState<DrawShape[]>([])
   const [drillPlayedSan, setDrillPlayedSan] = useState<string[]>([])
+  const [drillPathIds, setDrillPathIds] = useState<string[]>([])
+  const [drillReplayIdx, setDrillReplayIdx] = useState<number | null>(null)
+  const [isExplainingDrillMove, setIsExplainingDrillMove] = useState(false)
+  const [drillExplainText, setDrillExplainText] = useState<string | null>(null)
+  const [drillExplainModel, setDrillExplainModel] = useState<string | null>(null)
+  const [drillExplainError, setDrillExplainError] = useState<string | null>(null)
   const [drillResetKey, setDrillResetKey] = useState(0)
   const [isParsingDrill, setIsParsingDrill] = useState(false)
   const [drillParseError, setDrillParseError] = useState<string | null>(null)
@@ -480,6 +486,14 @@ export function App() {
     `Your turn as ${ENDGAME_LESSONS[0].playerColor} — achieve a ${ENDGAME_LESSONS[0].goal}.`
   )
   const [endgameMoveCount, setEndgameMoveCount] = useState(0)
+  const [endgameHistory, setEndgameHistory] = useState<
+    Array<{ fen: string; san?: string; lastMove?: [Key, Key] }>
+  >(() => [{ fen: ENDGAME_LESSONS[0].fen }])
+  const [endgameReplayIdx, setEndgameReplayIdx] = useState<number | null>(null)
+  const [isEndgameDeepDiving, setIsEndgameDeepDiving] = useState(false)
+  const [endgameDeepDiveText, setEndgameDeepDiveText] = useState<string | null>(null)
+  const [endgameDeepDiveModel, setEndgameDeepDiveModel] = useState<string | null>(null)
+  const [endgameDeepDiveError, setEndgameDeepDiveError] = useState<string | null>(null)
   const [isEndgameThinking, setIsEndgameThinking] = useState(false)
   const [endgameResetKey, setEndgameResetKey] = useState(0)
 
@@ -488,6 +502,15 @@ export function App() {
     if (customMatch) return customMatch
     return PRESET_OPENINGS.find((p) => p.id === activeOpeningId) || PRESET_OPENINGS[0]
   }, [activeOpeningId, customRepertoires])
+
+  const activePresetOpening = useMemo(() => {
+    const selectedPreset = PRESET_OPENINGS.find((p) => p.id === activeOpeningId)
+    if (selectedPreset) return selectedPreset
+    return findOpeningTheory(
+      selectedOpeningMeta && 'eco' in selectedOpeningMeta ? selectedOpeningMeta.eco : null,
+      activeOpeningName || drillTree?.opening?.name
+    )
+  }, [activeOpeningId, activeOpeningName, drillTree?.opening?.name, selectedOpeningMeta])
 
   useEffect(() => {
     const root = document.documentElement
@@ -836,12 +859,14 @@ export function App() {
   }, [activeNode.fen, activeNode.id, settings.engineDepth])
 
   const handleClickExplain = useCallback(
-    async (mode: 'default' | 'opening_idea' = 'default') => {
+    async (mode: 'default' | 'opening_idea' | 'book_move' = 'default') => {
       if (isRoot || !activeNode.parent_id || !activeNode.uci) return
       const parentNode = game.nodes[activeNode.parent_id]
       if (!parentNode) return
 
-      const cacheKey = `${parentNode.fen}::${activeNode.uci}::${mode}`
+      const effectiveMode =
+        mode === 'default' && activeNode.classification === 'Book' ? 'book_move' : mode
+      const cacheKey = `${parentNode.fen}::${activeNode.uci}::${effectiveMode}`
       const cached = explainCache[cacheKey]
       if (cached) {
         setExplainData({ ...cached, cached: true })
@@ -861,7 +886,8 @@ export function App() {
             classification: activeNode.classification,
             depth: Math.min(22, settings.engineDepth + 2),
             opening_name: activeNode.opening_name || game.opening?.name || null,
-            explain_mode: mode,
+            opening_eco: activeNode.opening_eco || game.opening?.eco || null,
+            explain_mode: effectiveMode,
           },
           settings.geminiApiKey
         )
@@ -889,6 +915,7 @@ export function App() {
       activeNode,
       explainCache,
       game.nodes,
+      game.opening?.eco,
       game.opening?.name,
       isRoot,
       settings.engineDepth,
@@ -910,6 +937,21 @@ export function App() {
   }, [activeNode, isRoot, playMoveFromNode, saveSettings, settings])
 
   const goPrev = useCallback(() => {
+    if (appMode === 'drill') {
+      setDrillReplayIdx((prev) => {
+        const cur = prev ?? Math.max(0, drillPathIds.length - 1)
+        return cur > 0 ? cur - 1 : 0
+      })
+      return
+    }
+    if (appMode === 'endgame') {
+      if (endgameStatus === 'playing') return
+      setEndgameReplayIdx((prev) => {
+        const cur = prev ?? Math.max(0, endgameHistory.length - 1)
+        return cur > 0 ? cur - 1 : 0
+      })
+      return
+    }
     if (appMode !== 'review') return
     if (explainData) {
       setExplainStepIndex((i) => Math.max(0, i - 1))
@@ -918,9 +960,34 @@ export function App() {
     if (activeNode.parent_id) {
       selectNode(activeNode.parent_id)
     }
-  }, [activeNode.parent_id, appMode, explainData, selectNode])
+  }, [
+    activeNode.parent_id,
+    appMode,
+    drillPathIds.length,
+    endgameHistory.length,
+    endgameStatus,
+    explainData,
+    selectNode,
+  ])
 
   const goNext = useCallback(() => {
+    if (appMode === 'drill') {
+      setDrillReplayIdx((prev) => {
+        if (prev === null) return null
+        const next = prev + 1
+        return next >= drillPathIds.length - 1 ? null : next
+      })
+      return
+    }
+    if (appMode === 'endgame') {
+      if (endgameStatus === 'playing') return
+      setEndgameReplayIdx((prev) => {
+        if (prev === null) return null
+        const next = prev + 1
+        return next >= endgameHistory.length - 1 ? null : next
+      })
+      return
+    }
     if (appMode !== 'review') return
     if (explainData) {
       setExplainStepIndex((i) => Math.min(explainData.steps.length, i + 1))
@@ -929,17 +996,41 @@ export function App() {
     if (activeNode.children.length > 0) {
       selectNode(activeNode.children[0])
     }
-  }, [activeNode.children, appMode, explainData, selectNode])
+  }, [
+    activeNode.children,
+    appMode,
+    drillPathIds.length,
+    endgameHistory.length,
+    endgameStatus,
+    explainData,
+    selectNode,
+  ])
 
   const goFirst = useCallback(() => {
+    if (appMode === 'drill') {
+      setDrillReplayIdx(drillPathIds.length > 1 ? 0 : null)
+      return
+    }
+    if (appMode === 'endgame' && endgameStatus !== 'playing') {
+      setEndgameReplayIdx(endgameHistory.length > 1 ? 0 : null)
+      return
+    }
     if (appMode === 'review' && !explainData) selectNode(game.root_id)
-  }, [appMode, explainData, game.root_id, selectNode])
+  }, [appMode, drillPathIds.length, endgameHistory.length, endgameStatus, explainData, game.root_id, selectNode])
 
   const goLast = useCallback(() => {
+    if (appMode === 'drill') {
+      setDrillReplayIdx(null)
+      return
+    }
+    if (appMode === 'endgame' && endgameStatus !== 'playing') {
+      setEndgameReplayIdx(null)
+      return
+    }
     if (appMode !== 'review' || explainData) return
     const lastId = activePathIds[activePathIds.length - 1]
     if (lastId) selectNode(lastId)
-  }, [activePathIds, appMode, explainData, selectNode])
+  }, [activePathIds, appMode, endgameStatus, explainData, selectNode])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -990,6 +1081,11 @@ export function App() {
       setDrillShapes([])
       setDrillNodeId(tree.root_id)
       setDrillPlayedSan([])
+      setDrillPathIds([tree.root_id])
+      setDrillReplayIdx(null)
+      setDrillExplainText(null)
+      setDrillExplainModel(null)
+      setDrillExplainError(null)
       setDrillResetKey((k) => k + 1)
 
       const rootNode = tree.nodes[tree.root_id]
@@ -1007,6 +1103,7 @@ export function App() {
           drillReplyTimerRef.current = window.setTimeout(() => {
             setDrillNodeId(oppNode.id)
             setDrillPlayedSan(oppNode.san ? [oppNode.san] : [])
+            setDrillPathIds([tree.root_id, oppNode.id])
             if (oppNode.children.length === 0) {
               setDrillStatus('completed')
               setDrillFeedback('Line complete! Click Next Line to drill another branch.')
@@ -1138,6 +1235,10 @@ export function App() {
       setDrillNodeId(matched.id)
       const updatedHistory = matched.san ? [...drillPlayedSan, matched.san] : drillPlayedSan
       setDrillPlayedSan(updatedHistory)
+      setDrillPathIds((prev) => [...prev, matched.id])
+      setDrillReplayIdx(null)
+      setDrillExplainText(null)
+      setDrillExplainError(null)
 
       if (activeOpeningId) {
         setCustomRepertoires((prev) => {
@@ -1174,6 +1275,8 @@ export function App() {
       drillReplyTimerRef.current = window.setTimeout(() => {
         setDrillNodeId(oppNode.id)
         setDrillPlayedSan((h) => (oppNode.san ? [...h, oppNode.san] : h))
+        setDrillPathIds((prev) => [...prev, oppNode.id])
+        setDrillReplayIdx(null)
         if (oppNode.children.length === 0) {
           setDrillStatus('completed')
           setDrillFeedback('Line complete! Click Next Line to drill another variation.')
@@ -1217,6 +1320,48 @@ export function App() {
       },
     ])
   }, [drillNodeId, drillTree])
+
+  const handleExplainDrillMove = useCallback(async () => {
+    if (!drillTree || drillPathIds.length < 2) return
+    const activePly = drillReplayIdx ?? drillPathIds.length - 1
+    if (activePly < 1 || activePly >= drillPathIds.length) return
+    const parentNode = drillTree.nodes[drillPathIds[activePly - 1]]
+    const targetNode = drillTree.nodes[drillPathIds[activePly]]
+    if (!parentNode || !targetNode || !targetNode.uci) return
+
+    setIsExplainingDrillMove(true)
+    setDrillExplainError(null)
+    try {
+      const res = await explainMove(
+        {
+          fen_before: parentNode.fen,
+          move_uci: targetNode.uci,
+          fen_after: targetNode.fen,
+          classification: 'Book',
+          depth: 14,
+          opening_name: activeOpeningName || drillTree.opening?.name || null,
+          opening_eco: activePresetOpening?.eco || drillTree.opening?.eco || null,
+          move_history_san: drillPlayedSan.slice(0, activePly),
+          explain_mode: 'book_move',
+        },
+        settings.geminiApiKey
+      )
+      setDrillExplainText(res.explanation)
+      setDrillExplainModel(res.model)
+    } catch (err) {
+      setDrillExplainError(err instanceof Error ? err.message : 'Explain request failed.')
+    } finally {
+      setIsExplainingDrillMove(false)
+    }
+  }, [
+    activeOpeningName,
+    activePresetOpening?.eco,
+    drillPathIds,
+    drillPlayedSan,
+    drillReplayIdx,
+    drillTree,
+    settings.geminiApiKey,
+  ])
 
   // ================= PUZZLES TAB (BLUNDERS + TACTICS) HANDLERS =================
   const selectBlunderPuzzle = useCallback((bp: BlunderPuzzle) => {
@@ -1460,6 +1605,11 @@ export function App() {
     setEndgameLastMove(undefined)
     setEndgameStatus('playing')
     setEndgameMoveCount(0)
+    setEndgameHistory([{ fen: lesson.fen }])
+    setEndgameReplayIdx(null)
+    setEndgameDeepDiveText(null)
+    setEndgameDeepDiveModel(null)
+    setEndgameDeepDiveError(null)
     setIsEndgameThinking(false)
     setEndgameFeedback(
       `Your turn as ${lesson.playerColor} — achieve a ${lesson.goal}.`
@@ -1505,6 +1655,13 @@ export function App() {
       setEndgameFen(applied.fen)
       setEndgameLastMove([applied.from, applied.to])
       setEndgameMoveCount(nextMoves)
+      setEndgameHistory((prev) => [
+        ...prev,
+        { fen: applied.fen, san: applied.san, lastMove: [applied.from, applied.to] },
+      ])
+      setEndgameReplayIdx(null)
+      setEndgameDeepDiveText(null)
+      setEndgameDeepDiveError(null)
 
       const boardAfterUser = new Chess(applied.fen)
       if (boardAfterUser.isCheckmate()) {
@@ -1539,6 +1696,14 @@ export function App() {
         if (!replyApplied) return
         setEndgameFen(replyApplied.fen)
         setEndgameLastMove([replyApplied.from, replyApplied.to])
+        setEndgameHistory((prev) => [
+          ...prev,
+          {
+            fen: replyApplied.fen,
+            san: replyApplied.san,
+            lastMove: [replyApplied.from, replyApplied.to],
+          },
+        ])
 
         const boardAfterEngine = new Chess(replyApplied.fen)
         if (boardAfterEngine.isCheckmate()) {
@@ -1583,6 +1748,38 @@ export function App() {
     },
     [activeEndgameId, endgameFen, endgameMoveCount, endgameStatus, isEndgameThinking, recordEndgameAttempt]
   )
+
+  const handleEndgameDeepDive = useCallback(async () => {
+    const lesson = ENDGAME_LESSONS.find((l) => l.id === activeEndgameId) || ENDGAME_LESSONS[0]
+    const activePly = endgameReplayIdx ?? Math.max(0, endgameHistory.length - 1)
+    const entry = endgameHistory[activePly] || { fen: endgameFen }
+    const historySan = endgameHistory
+      .slice(1, activePly + 1)
+      .map((h) => h.san)
+      .filter((s): s is string => Boolean(s))
+
+    setIsEndgameDeepDiving(true)
+    setEndgameDeepDiveError(null)
+    try {
+      const res = await explainMove(
+        {
+          fen_before: entry.fen,
+          depth: 14,
+          endgame_title: lesson.title,
+          endgame_goal: lesson.goal,
+          move_history_san: historySan,
+          explain_mode: 'endgame',
+        },
+        settings.geminiApiKey
+      )
+      setEndgameDeepDiveText(res.explanation)
+      setEndgameDeepDiveModel(res.model)
+    } catch (err) {
+      setEndgameDeepDiveError(err instanceof Error ? err.message : 'Explain request failed.')
+    } finally {
+      setIsEndgameDeepDiving(false)
+    }
+  }, [activeEndgameId, endgameFen, endgameHistory, endgameReplayIdx, settings.geminiApiKey])
 
   // Determine board state for active mode
   const reviewBoardState = useMemo(() => {
@@ -1638,7 +1835,14 @@ export function App() {
     settings.showBestArrow,
   ])
 
-  const drillCurrentNode = drillTree?.nodes[drillNodeId]
+  const drillActivePly =
+    drillReplayIdx !== null && drillReplayIdx < drillPathIds.length
+      ? drillReplayIdx
+      : Math.max(0, drillPathIds.length - 1)
+  const isDrillReplaying =
+    drillReplayIdx !== null && drillReplayIdx < Math.max(0, drillPathIds.length - 1)
+  const drillDisplayedId = drillPathIds[drillActivePly] || drillNodeId
+  const drillCurrentNode = drillTree?.nodes[drillDisplayedId]
   const drillBoardFen = drillCurrentNode?.fen || INITIAL_FEN
   const drillLastMove: [Key, Key] | undefined =
     drillCurrentNode?.from_sq && drillCurrentNode?.to_sq
@@ -1648,6 +1852,22 @@ export function App() {
   const activeBlunder = progress.blunderPuzzles.find((b) => b.id === activeBlunderId) || null
   const activeEndgame =
     ENDGAME_LESSONS.find((l) => l.id === activeEndgameId) || ENDGAME_LESSONS[0]
+  const endgameMoveHistorySan = useMemo(
+    () =>
+      endgameHistory
+        .slice(1)
+        .map((h) => h.san)
+        .filter((s): s is string => Boolean(s)),
+    [endgameHistory]
+  )
+  const endgameActivePly =
+    endgameReplayIdx !== null && endgameReplayIdx < endgameHistory.length
+      ? endgameReplayIdx
+      : Math.max(0, endgameHistory.length - 1)
+  const endgameDisplay = endgameHistory[endgameActivePly] || {
+    fen: endgameFen,
+    lastMove: endgameLastMove,
+  }
 
   const whiteName =
     game.headers.White && game.headers.White !== '?' ? game.headers.White : 'White'
@@ -1887,12 +2107,12 @@ export function App() {
                 lastMove={drillLastMove}
                 classification={null}
                 classificationSquare={null}
-                arrows={drillShapes}
-                isExplainMode={!drillTree || drillStatus === 'completed'}
+                arrows={isDrillReplaying ? [] : drillShapes}
+                isExplainMode={!drillTree || drillStatus === 'completed' || isDrillReplaying}
                 isBranching={false}
                 isDeepAnalyzing={false}
-                canPrev={false}
-                canNext={false}
+                canPrev={drillActivePly > 0}
+                canNext={drillActivePly < Math.max(0, drillPathIds.length - 1)}
                 whitePlayer={{ name: drillColor === 'white' ? 'You (Repertoire)' : 'Opponent' }}
                 blackPlayer={{ name: drillColor === 'black' ? 'You (Repertoire)' : 'Opponent' }}
                 showBestArrow={false}
@@ -1903,10 +2123,10 @@ export function App() {
                 onToggleBestArrow={() => {}}
                 onUserMove={handleDrillUserMove}
                 onFlipBoard={() => setDrillColor((c) => (c === 'white' ? 'black' : 'white'))}
-                onGoFirst={() => {}}
-                onGoPrev={() => {}}
-                onGoNext={() => {}}
-                onGoLast={() => {}}
+                onGoFirst={goFirst}
+                onGoPrev={goPrev}
+                onGoNext={goNext}
+                onGoLast={goLast}
                 onAnalyzeDeeper={() => {}}
               />
             </div>
@@ -1993,17 +2213,20 @@ export function App() {
           <section className="flex items-stretch justify-center gap-2 w-full max-w-[630px] mx-auto">
             <div className="flex-1 min-w-0">
               <ChessBoardPanel
-                fen={endgameFen}
+                fen={endgameDisplay.fen}
                 orientation={activeEndgame.playerColor}
-                lastMove={endgameLastMove}
+                lastMove={endgameDisplay.lastMove}
                 classification={null}
                 classificationSquare={null}
                 arrows={[]}
                 isExplainMode={endgameStatus !== 'playing' || isEndgameThinking}
                 isBranching={isEndgameThinking}
                 isDeepAnalyzing={false}
-                canPrev={false}
-                canNext={false}
+                canPrev={endgameStatus !== 'playing' && endgameActivePly > 0}
+                canNext={
+                  endgameStatus !== 'playing' &&
+                  endgameActivePly < Math.max(0, endgameHistory.length - 1)
+                }
                 whitePlayer={{
                   name: activeEndgame.playerColor === 'white' ? 'You' : 'Stockfish',
                 }}
@@ -2018,10 +2241,10 @@ export function App() {
                 onToggleBestArrow={() => {}}
                 onUserMove={(uci) => void handleEndgameUserMove(uci)}
                 onFlipBoard={() => {}}
-                onGoFirst={() => {}}
-                onGoPrev={() => {}}
-                onGoNext={() => {}}
-                onGoLast={() => {}}
+                onGoFirst={goFirst}
+                onGoPrev={goPrev}
+                onGoNext={goNext}
+                onGoLast={goLast}
                 onAnalyzeDeeper={() => {}}
               />
             </div>
@@ -2034,6 +2257,8 @@ export function App() {
             <CoachBox
               activeNode={activeNode}
               isRoot={isRoot}
+              gameOpeningName={game.opening?.name}
+              gameOpeningEco={game.opening?.eco}
               explainData={explainData}
               explainStepIndex={explainStepIndex}
               isExplaining={isExplaining}
@@ -2128,6 +2353,8 @@ export function App() {
               repertoires={customRepertoires}
               activeRepertoireId={activeOpeningId}
               activeOpeningName={activeOpeningName}
+              activeOpeningEco={activePresetOpening?.eco || drillTree?.opening?.eco || null}
+              activeOpeningTheory={activePresetOpening?.theory || null}
               selectedOpeningPgn={selectedOpeningMeta?.pgn || null}
               selectedOpeningColor={selectedOpeningMeta?.color || null}
               drillTree={drillTree}
@@ -2140,6 +2367,11 @@ export function App() {
               status={drillStatus}
               feedback={drillFeedback}
               playedMovesSan={drillPlayedSan}
+              replayStepIndex={drillReplayIdx}
+              isExplainingMove={isExplainingDrillMove}
+              moveExplainText={drillExplainText}
+              moveExplainModel={drillExplainModel}
+              moveExplainError={drillExplainError}
               isParsing={isParsingDrill}
               parseError={drillParseError}
               onSelectRepertoire={(rep) => {
@@ -2156,6 +2388,12 @@ export function App() {
               }}
               onShowHint={handleDrillHint}
               onShowMove={handleDrillShowMove}
+              onSelectReplayStep={(step) => {
+                setDrillReplayIdx(step)
+                setDrillExplainText(null)
+                setDrillExplainError(null)
+              }}
+              onExplainCurrentMove={() => void handleExplainDrillMove()}
             />
           </aside>
         )}
@@ -2227,9 +2465,21 @@ export function App() {
               status={endgameStatus}
               feedback={endgameFeedback}
               moveCount={endgameMoveCount}
+              moveHistorySan={endgameMoveHistorySan}
+              replayStepIndex={endgameReplayIdx}
               isEngineThinking={isEndgameThinking}
+              isDeepDiving={isEndgameDeepDiving}
+              deepDiveText={endgameDeepDiveText}
+              deepDiveModel={endgameDeepDiveModel}
+              deepDiveError={endgameDeepDiveError}
               onSelectLesson={startEndgameLesson}
               onRestartLesson={() => startEndgameLesson(activeEndgame)}
+              onDeepDiveAI={() => void handleEndgameDeepDive()}
+              onSelectReplayStep={(step) => {
+                setEndgameReplayIdx(step)
+                setEndgameDeepDiveText(null)
+                setEndgameDeepDiveError(null)
+              }}
             />
           </aside>
         )}
